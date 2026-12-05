@@ -3,6 +3,7 @@ services:
     image: redis:7-alpine
     container_name: sugarjar-redis
     restart: unless-stopped
+    network_mode: host
     environment:
       REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
     command:
@@ -10,16 +11,16 @@ services:
       - -c
       - |
         if [ -n "$$REDIS_PASSWORD" ]; then
-          exec redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru --requirepass "$$REDIS_PASSWORD"
+          exec redis-server --bind 127.0.0.1 --port 6379 --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru --requirepass "$$REDIS_PASSWORD"
         else
-          exec redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru
+          exec redis-server --bind 127.0.0.1 --port 6379 --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru
         fi
     volumes:
       - redis-data:/data
     healthcheck:
       test:
         - CMD-SHELL
-        - 'if [ -n "$$REDIS_PASSWORD" ]; then redis-cli -a "$$REDIS_PASSWORD" ping; else redis-cli ping; fi | grep -q PONG'
+        - 'if [ -n "$$REDIS_PASSWORD" ]; then redis-cli -h 127.0.0.1 -a "$$REDIS_PASSWORD" ping; else redis-cli -h 127.0.0.1 ping; fi | grep -q PONG'
       interval: 10s
       timeout: 3s
       retries: 5
@@ -28,8 +29,6 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-    networks:
-      - sugarjar-net
 
   server:
     build:
@@ -38,17 +37,19 @@ services:
     image: sugarjar-server:latest
     container_name: sugarjar-server
     restart: unless-stopped
+    network_mode: host
     env_file:
       - .env
     environment:
       SPRING_PROFILES_ACTIVE: prod
+      SERVER_ADDRESS: 127.0.0.1
       SERVER_PORT: 8083
-      REDIS_HOST: redis
+      REDIS_HOST: 127.0.0.1
       REDIS_PORT: 6379
       TZ: Asia/Shanghai
     extra_hosts:
-      # 如果已有 MySQL 就装在这台服务器宿主机上，.env 里填 DB_HOST=host.docker.internal 即可访问
-      - "host.docker.internal:host-gateway"
+      # 兼容 .env 里填 DB_HOST=host.docker.internal，直接走本地回环访问同机 MySQL
+      - "host.docker.internal:127.0.0.1"
     depends_on:
       redis:
         condition: service_healthy
@@ -57,8 +58,6 @@ services:
       options:
         max-size: "20m"
         max-file: "5"
-    networks:
-      - sugarjar-net
 
   web:
     build:
@@ -67,14 +66,16 @@ services:
     image: sugarjar-web:latest
     container_name: sugarjar-web
     restart: unless-stopped
-    ports:
-      - "${WEB_PORT:-80}:80"
-      - "${ADMIN_PORT:-8081}:8081"
+    network_mode: host
+    environment:
+      WEB_PORT: "${WEB_PORT:-80}"
+      ADMIN_PORT: "${ADMIN_PORT:-8081}"
+      NGINX_ENVSUBST_FILTER: "^(WEB_PORT|ADMIN_PORT)$"
     depends_on:
       server:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      test: ["CMD-SHELL", 'wget -qO- "http://127.0.0.1:$${WEB_PORT:-80}/" >/dev/null || exit 1']
       interval: 15s
       timeout: 3s
       retries: 3
@@ -83,12 +84,6 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-    networks:
-      - sugarjar-net
 
 volumes:
   redis-data:
-
-networks:
-  sugarjar-net:
-    driver: bridge
