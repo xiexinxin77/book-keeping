@@ -17,13 +17,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -156,18 +156,41 @@ public class LedgerService {
         List<Category> templates = categoryMapper.selectList(Wrappers.<Category>lambdaQuery()
                 .isNull(Category::getLedgerId)
                 .orderByAsc(Category::getId));
-        Map<Long, Long> newIdByTemplateId = new HashMap<>();
-        // 先复制一级，再复制二级，保证 parent_id 能对上
-        for (Category t : templates.stream().filter(c -> c.getParentId() == null).collect(Collectors.toList())) {
-            newIdByTemplateId.put(t.getId(), insertCopy(t, ledgerId, null));
+        if (templates.isEmpty()) {
+            return;
         }
-        Function<Long, Long> parentOf = newIdByTemplateId::get;
-        for (Category t : templates.stream().filter(c -> c.getParentId() != null).collect(Collectors.toList())) {
-            insertCopy(t, ledgerId, parentOf.apply(t.getParentId()));
+        List<Category> rootTemplates = new ArrayList<>();
+        List<Category> childTemplates = new ArrayList<>();
+        for (Category t : templates) {
+            if (t.getParentId() == null) {
+                rootTemplates.add(t);
+            } else {
+                childTemplates.add(t);
+            }
+        }
+
+        // 先批量插一级分类（回填自增 id），再批量插二级分类，保证 parent_id 能对上
+        Map<Long, Long> newIdByTemplateId = new HashMap<>();
+        if (!rootTemplates.isEmpty()) {
+            List<Category> rootCopies = new ArrayList<>(rootTemplates.size());
+            for (Category t : rootTemplates) {
+                rootCopies.add(copyOf(t, ledgerId, null));
+            }
+            categoryMapper.insertBatch(rootCopies);
+            for (int i = 0; i < rootTemplates.size(); i++) {
+                newIdByTemplateId.put(rootTemplates.get(i).getId(), rootCopies.get(i).getId());
+            }
+        }
+        if (!childTemplates.isEmpty()) {
+            List<Category> childCopies = new ArrayList<>(childTemplates.size());
+            for (Category t : childTemplates) {
+                childCopies.add(copyOf(t, ledgerId, newIdByTemplateId.get(t.getParentId())));
+            }
+            categoryMapper.insertBatch(childCopies);
         }
     }
 
-    private Long insertCopy(Category t, Long ledgerId, Long parentId) {
+    private static Category copyOf(Category t, Long ledgerId, Long parentId) {
         Category c = new Category();
         c.setLedgerId(ledgerId);
         c.setParentId(parentId);
@@ -179,7 +202,6 @@ public class LedgerService {
         c.setColor(t.getColor());
         c.setSortOrder(t.getSortOrder());
         c.setHidden(false);
-        categoryMapper.insert(c);
-        return c.getId();
+        return c;
     }
 }

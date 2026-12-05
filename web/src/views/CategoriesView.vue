@@ -9,6 +9,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, Pencil, Plus } from 'lucide-vue-next'
 import { NAlert, NButton, NCollapseTransition, NEmpty, NSpin, NTab, NTabs, NTag } from 'naive-ui'
 import CategoryDialog from '@/components/CategoryDialog.vue'
+import CategoryIcon from '@/components/CategoryIcon.vue'
 
 const { t, locale } = useI18n()
 const ledgerStore = useLedgerStore()
@@ -179,10 +180,11 @@ onMounted(load)
     <template v-else>
       <NEmpty v-if="!list.length" class="empty" :description="t('categories.empty')" />
 
-      <ul v-else class="list" role="list">
-        <li v-for="(c, i) in list" :key="c.id" class="group">
+      <!-- 列表依次浮现；排序时上下移动的分类会平滑换位（sj-list-move）；切换收支时整个列表重新浮现 -->
+      <TransitionGroup v-else :key="type" tag="ul" name="sj-list" class="list" role="list" appear>
+        <li v-for="(c, i) in list" :key="c.id" class="group" :style="{ '--i': Math.min(i, 10) }">
           <div class="row" :class="{ hidden: c.hidden }">
-            <span class="tile" :style="{ '--c': c.color }" aria-hidden="true">{{ c.icon }}</span>
+            <span class="tile" :style="{ '--c': c.color }" aria-hidden="true"><CategoryIcon :icon="c.icon" /></span>
             <div class="text">
               <div class="title">
                 <span class="name">{{ name(c) }}</span>
@@ -256,9 +258,9 @@ onMounted(load)
           </div>
 
           <NCollapseTransition :show="expanded.has(c.id)">
-            <ul class="children" role="list">
+            <TransitionGroup tag="ul" name="sj-list" class="children" role="list">
               <li v-for="(s, j) in c.children" :key="s.id" class="row child" :class="{ hidden: s.hidden || c.hidden }">
-                <span class="tile small" :style="{ '--c': s.color }" aria-hidden="true">{{ s.icon }}</span>
+                <span class="tile small" :style="{ '--c': s.color }" aria-hidden="true"><CategoryIcon :icon="s.icon" /></span>
                 <div class="text">
                   <div class="title">
                     <span class="name">{{ name(s) }}</span>
@@ -314,16 +316,16 @@ onMounted(load)
                   </NButton>
                 </div>
               </li>
-              <li v-if="!sorting">
+              <li v-if="!sorting" key="add">
                 <NButton text type="primary" class="add-child" @click="openCreate(c.id)">
                   <template #icon><Plus :size="16" /></template>
                   {{ t('categories.addChild') }}
                 </NButton>
               </li>
-            </ul>
+            </TransitionGroup>
           </NCollapseTransition>
         </li>
-      </ul>
+      </TransitionGroup>
 
       <NButton v-if="!sorting" dashed block type="primary" size="large" class="add" @click="openCreate()">
         <template #icon><Plus :size="18" /></template>
@@ -385,6 +387,17 @@ onMounted(load)
   list-style: none;
   margin: 0;
   padding: 0;
+}
+.list,
+.children {
+  position: relative; /* 离场的条目脱离文档流后，相对这里定位 */
+}
+.list > .sj-list-leave-active {
+  left: 14px;
+  right: 6px;
+}
+.children > .sj-list-leave-active {
+  left: var(--sj-space-4);
 }
 .list {
   background: var(--sj-card);
@@ -453,7 +466,7 @@ onMounted(load)
 .expand {
   position: relative;
   :deep(svg) {
-    transition: transform 0.15s ease;
+    transition: transform var(--sj-dur-base) var(--sj-ease-spring);
   }
   &.open :deep(svg) {
     transform: rotate(90deg);

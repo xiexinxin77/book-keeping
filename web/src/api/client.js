@@ -40,6 +40,10 @@ export function createApi(http) {
       /** @returns {Promise<import('./types').TokenResponse>} */
       login: (phone, code) => http.post('/api/auth/login', { phone, code }),
       /** @returns {Promise<import('./types').TokenResponse>} */
+      loginByPassword: (phone, password) => http.post('/api/auth/login-password', { phone, password }),
+      /** @returns {Promise<import('./types').TokenResponse>} */
+      registerByPassword: (phone, password) => http.post('/api/auth/register', { phone, password }),
+      /** @returns {Promise<import('./types').TokenResponse>} */
       refresh: (refreshToken) => http.post('/api/auth/refresh', { refreshToken }),
       logout: (refreshToken) => http.post('/api/auth/logout', { refreshToken }),
     },

@@ -26,6 +26,9 @@ public enum ErrorCode {
     CODE_EXPIRED(1004, "验证码已过期，请重新获取", HttpStatus.BAD_REQUEST),
     TOKEN_INVALID(1005, "登录已过期，请重新登录", HttpStatus.UNAUTHORIZED),
     ACCOUNT_DISABLED(1006, "账号已停用", HttpStatus.FORBIDDEN),
+    PHONE_ALREADY_REGISTERED(1007, "这个手机号已经注册过了，请直接登录", HttpStatus.CONFLICT),
+    PASSWORD_INVALID(1008, "手机号或密码不正确", HttpStatus.BAD_REQUEST),
+    PASSWORD_LOCKED(1009, "密码输错次数太多，请 15 分钟后再试", HttpStatus.TOO_MANY_REQUESTS),
 
     LEDGER_NOT_FOUND(1101, "账本不存在", HttpStatus.NOT_FOUND),
     NOT_LEDGER_MEMBER(1102, "你不是这个账本的成员", HttpStatus.FORBIDDEN),

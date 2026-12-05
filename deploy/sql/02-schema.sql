@@ -23,6 +23,7 @@ SET NAMES utf8mb4;
 CREATE TABLE sys_user (
     id            BIGINT       NOT NULL AUTO_INCREMENT,
     phone         VARCHAR(20)  NOT NULL COMMENT '手机号（登录账号）',
+    password_hash VARCHAR(100) NULL COMMENT 'BCrypt 密码哈希（06 脚本新增）',
     apple_sub     VARCHAR(100) NULL COMMENT 'Sign in with Apple 标识（预留）',
     nickname      VARCHAR(50)  NOT NULL,
     avatar_url    VARCHAR(500) NULL,

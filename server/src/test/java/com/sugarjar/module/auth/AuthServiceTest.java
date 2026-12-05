@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Duration;
 
@@ -45,6 +47,7 @@ class AuthServiceTest {
     private AppUserMapper userMapper;
     private LedgerService ledgerService;
     private JwtService jwtService;
+    private PasswordEncoder passwordEncoder;
     private AuthService auth;
 
     @BeforeAll
@@ -66,7 +69,8 @@ class AuthServiceTest {
         props.getSms().setDailyLimit(DAILY_LIMIT);
         props.getSms().setMaxVerifyAttempts(MAX_ATTEMPTS);
         jwtService = new JwtService(props);
-        auth = new AuthService(redis, props, smsSender, userMapper, ledgerService, jwtService);
+        passwordEncoder = new BCryptPasswordEncoder(4);
+        auth = new AuthService(redis, props, smsSender, userMapper, ledgerService, jwtService, passwordEncoder);
     }
 
     private static void assertBiz(ErrorCode expected, Executable call) {
@@ -210,5 +214,76 @@ class AuthServiceTest {
         // 登出后再拿这个 refreshToken 刷新会失败
         when(redis.delete("auth:refresh:jti-logout")).thenReturn(false);
         assertBiz(ErrorCode.TOKEN_INVALID, () -> auth.refresh(refresh));
+    }
+
+    // ---------- 手机号 + 密码注册与登录 ----------
+
+    @Test
+    void registerWithPasswordCreatesUserAndLedger() {
+        when(userMapper.selectOne(any())).thenReturn(null);
+        when(userMapper.insert(any(AppUser.class))).thenAnswer(inv -> {
+            AppUser u = inv.getArgument(0);
+            u.setId(9L);
+            return 1;
+        });
+
+        TokenResponse res = auth.registerWithPassword(PHONE, "secret123");
+
+        assertThat(res.isNewUser()).isTrue();
+        assertThat(res.getUser().getId()).isEqualTo(9L);
+        verify(ledgerService).createPersonalLedger(9L, "我的账本");
+        verify(ops).set(startsWith("auth:refresh:"), eq("9"), any(Duration.class));
+    }
+
+    @Test
+    void registerWithExistingPhoneIsRejected() {
+        when(userMapper.selectOne(any())).thenReturn(activeUser(7L));
+        assertBiz(ErrorCode.PHONE_ALREADY_REGISTERED, () -> auth.registerWithPassword(PHONE, "secret123"));
+        verify(userMapper, never()).insert(any(AppUser.class));
+    }
+
+    @Test
+    void loginWithPasswordSucceedsAndClearsFailCounter() {
+        AppUser u = activeUser(7L);
+        u.setPasswordHash(passwordEncoder.encode("secret123"));
+        when(ops.get("auth:pwd-fail:" + PHONE)).thenReturn(null);
+        when(userMapper.selectOne(any())).thenReturn(u);
+
+        TokenResponse res = auth.loginWithPassword(PHONE, "secret123");
+
+        assertThat(res.isNewUser()).isFalse();
+        assertThat(jwtService.parse(res.getAccessToken(), JwtService.TYPE_ACCESS)).isPresent();
+        verify(redis).delete("auth:pwd-fail:" + PHONE);
+    }
+
+    @Test
+    void loginWithWrongPasswordIncrementsCounterAndRejects() {
+        AppUser u = activeUser(7L);
+        u.setPasswordHash(passwordEncoder.encode("secret123"));
+        when(ops.get("auth:pwd-fail:" + PHONE)).thenReturn(null);
+        when(userMapper.selectOne(any())).thenReturn(u);
+        when(ops.increment("auth:pwd-fail:" + PHONE)).thenReturn(1L);
+
+        assertBiz(ErrorCode.PASSWORD_INVALID, () -> auth.loginWithPassword(PHONE, "wrong999"));
+        verify(redis).expire("auth:pwd-fail:" + PHONE, AuthService.PASSWORD_LOCK_TTL);
+    }
+
+    @Test
+    void loginWithPasswordLocksAtMaxFailures() {
+        when(ops.get("auth:pwd-fail:" + PHONE)).thenReturn(String.valueOf(AuthService.MAX_PASSWORD_FAILURES));
+
+        assertBiz(ErrorCode.PASSWORD_LOCKED, () -> auth.loginWithPassword(PHONE, "secret123"));
+        verify(userMapper, never()).selectOne(any());
+    }
+
+    @Test
+    void loginWithPasswordRejectsDisabledAccount() {
+        AppUser u = activeUser(7L);
+        u.setStatus(0);
+        u.setPasswordHash(passwordEncoder.encode("secret123"));
+        when(ops.get("auth:pwd-fail:" + PHONE)).thenReturn(null);
+        when(userMapper.selectOne(any())).thenReturn(u);
+
+        assertBiz(ErrorCode.ACCOUNT_DISABLED, () -> auth.loginWithPassword(PHONE, "secret123"));
     }
 }

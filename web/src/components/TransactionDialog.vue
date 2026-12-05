@@ -9,6 +9,7 @@ import { newClientId, toDateStr, toTimeStr } from '@/composables/useDates'
 import { Trash2 } from 'lucide-vue-next'
 import { NAlert, NButton, NDatePicker, NInput, NModal, NPopconfirm, NSpin, NTab, NTabs, NTag } from 'naive-ui'
 import AmountKeypad from './AmountKeypad.vue'
+import CategoryIcon from './CategoryIcon.vue'
 
 /**
  * 记一笔 / 改一笔弹窗。
@@ -274,6 +275,7 @@ async function onDelete() {
     :show="open"
     preset="card"
     class="sj-modal"
+    transform-origin="center"
     style="width: min(880px, calc(100vw - 24px))"
     :title="isEdit ? t('txn.editTitle') : t('txn.newTitle')"
     :bordered="false"
@@ -328,35 +330,37 @@ async function onDelete() {
               {{ t('txn.noCategories') }}
               <RouterLink :to="{ name: 'categories' }">{{ t('txn.manageCategories') }}</RouterLink>
             </p>
-            <div v-else class="cats">
+            <div v-else :key="type" class="cats">
               <button
-                v-for="c in parents"
+                v-for="(c, i) in parents"
                 :key="c.id"
                 type="button"
-                class="cat"
+                class="cat sj-pressable"
                 :aria-pressed="parentId === c.id"
-                :style="{ '--c': c.color }"
+                :style="{ '--c': c.color, '--i': Math.min(i, 12) }"
                 @click="pickParent(c)"
               >
-                <span class="icon">{{ c.icon }}</span>
+                <span class="icon"><CategoryIcon :icon="c.icon" /></span>
                 <span class="cat-name">{{ name(c) }}</span>
               </button>
             </div>
-            <div v-if="children.length" class="subs" role="group" :aria-label="t('txn.subcategory')">
-              <NTag round checkable :checked="childId === null" @update:checked="childId = null">
-                {{ t('txn.noSub') }}
-              </NTag>
-              <NTag
-                v-for="c in children"
-                :key="c.id"
-                round
-                checkable
-                :checked="childId === c.id"
-                @update:checked="childId = c.id"
-              >
-                {{ c.icon }} {{ name(c) }}
-              </NTag>
-            </div>
+            <Transition name="sj-fade-in">
+              <div v-if="children.length" :key="parentId" class="subs" role="group" :aria-label="t('txn.subcategory')">
+                <NTag round checkable :checked="childId === null" @update:checked="childId = null">
+                  {{ t('txn.noSub') }}
+                </NTag>
+                <NTag
+                  v-for="c in children"
+                  :key="c.id"
+                  round
+                  checkable
+                  :checked="childId === c.id"
+                  @update:checked="childId = c.id"
+                >
+                  <span class="sub-chip"><CategoryIcon :icon="c.icon" :size="15" />{{ name(c) }}</span>
+                </NTag>
+              </div>
+            </Transition>
           </fieldset>
 
           <div class="row">
@@ -455,6 +459,7 @@ async function onDelete() {
   border: 2px solid var(--sj-ink);
   border-radius: var(--sj-radius-md);
   background: var(--sj-bg);
+  transition: box-shadow var(--sj-dur-base) var(--sj-ease-spring);
   &:focus-within {
     box-shadow: var(--sj-shadow-sticker);
   }
@@ -526,9 +531,24 @@ async function onDelete() {
   background: color-mix(in srgb, var(--c) 12%, var(--sj-card));
   cursor: pointer;
   .icon {
-    font-size: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
     line-height: 1.2;
+    transition: transform var(--sj-dur-base) var(--sj-ease-spring);
   }
+  &:hover .icon {
+    transform: scale(1.12) rotate(-6deg);
+  }
+}
+/* 打开弹窗、切换收支时，分类格子依次浮现；选中的那个图标「啵」一下 */
+.cats > .cat {
+  animation: sj-rise-in var(--sj-dur-base) var(--sj-ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * var(--sj-stagger));
+}
+.cat[aria-pressed='true'] .icon {
+  animation: sj-pop var(--sj-dur-base) var(--sj-ease-spring);
 }
 .cat-name {
   max-width: 100%;
@@ -536,6 +556,11 @@ async function onDelete() {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--sj-fs-xs);
+}
+.sub-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .cat[aria-pressed='true'] {
   border-color: var(--sj-ink);
@@ -548,6 +573,16 @@ async function onDelete() {
   gap: var(--sj-space-2);
 }
 /* 二级分类：Naive 的可选标签，未选中时加一圈细边 */
+.subs > :deep(.n-tag) {
+  animation: sj-rise-in var(--sj-dur-base) var(--sj-ease-out) backwards;
+  .tag-delays(12);
+}
+.tag-delays(@n, @i: 1) when (@i =< @n) {
+  &:nth-child(@{i}) {
+    animation-delay: calc(@i * var(--sj-stagger));
+  }
+  .tag-delays(@n, @i + 1);
+}
 .subs :deep(.n-tag) {
   height: 32px;
   padding: 0 var(--sj-space-3);

@@ -145,7 +145,7 @@ onMounted(load)
             v-for="th in THEMES"
             :key="th.name"
             type="button"
-            class="theme"
+            class="theme sj-pressable"
             :aria-pressed="prefs.theme === th.name"
             @click="savePref({ theme: th.name })"
           >
@@ -262,6 +262,11 @@ h2 {
   border: 2.5px solid var(--sj-divider);
   border-radius: 16px;
   overflow: hidden;
+}
+.swatch {
+  transition:
+    border-color var(--sj-dur-fast) var(--sj-ease-standard),
+    box-shadow var(--sj-dur-base) var(--sj-ease-spring);
 }
 .theme[aria-pressed='true'] .swatch {
   border-color: var(--sj-ink);

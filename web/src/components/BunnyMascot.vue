@@ -69,6 +69,6 @@ const sleepy = computed(() => props.mood === 'happy' && prefs.resolvedMode === '
   display: block;
 }
 .ear.right {
-  transition: transform 0.3s ease;
+  transition: transform var(--sj-dur-slow) var(--sj-ease-spring);
 }
 </style>

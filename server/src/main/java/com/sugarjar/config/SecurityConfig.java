@@ -13,6 +13,8 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
@@ -31,10 +33,16 @@ public class SecurityConfig {
 
     /** 不需要登录就能访问的地址 */
     private static final String[] PUBLIC_PATHS = {
-            "/api/auth/sms-code", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
+            "/api/auth/sms-code", "/api/auth/login", "/api/auth/login-password", "/api/auth/register",
+            "/api/auth/refresh", "/api/auth/logout",
             "/api/ping", "/error",
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**"
     };
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,

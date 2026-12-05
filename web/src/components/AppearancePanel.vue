@@ -32,7 +32,7 @@ function set(patch) {
           v-for="th in THEMES"
           :key="th.name"
           type="button"
-          class="theme"
+          class="theme sj-pressable"
           :aria-pressed="prefs.theme === th.name"
           @click="set({ theme: th.name })"
         >

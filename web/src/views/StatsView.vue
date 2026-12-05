@@ -10,6 +10,9 @@ import { parseDate, shiftMonth, toMonthStr } from '@/composables/useDates'
 import PageHeader from '@/components/PageHeader.vue'
 import DonutChart from '@/components/DonutChart.vue'
 import TrendChart from '@/components/TrendChart.vue'
+import SlideText from '@/components/SlideText.vue'
+import CategoryIcon from '@/components/CategoryIcon.vue'
+import { useCountUp } from '@/composables/useMotion'
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, ReceiptText } from 'lucide-vue-next'
 import { NAlert, NButton, NEmpty, NSkeleton, NTab, NTabs } from 'naive-ui'
 
@@ -66,6 +69,9 @@ function setUnit(unit) {
   else if (state.month.slice(0, 4) !== state.year) state.month = state.year === thisYear ? thisMonth : `${state.year}-12`
   state.unit = unit
 }
+
+/** 标题左右滑动用的可比较值：年 '2026' / 月 '2026-12' */
+const periodKey = computed(() => (yearly.value ? state.year : state.month))
 
 /** 账单明细的周期参数 */
 const billsPeriod = computed(() => (yearly.value ? { year: state.year } : { month: state.month }))
@@ -140,6 +146,12 @@ function compare(field) {
   return { dir: diff > 0 ? 'up' : 'down', text: `${vs} ${diff > 0 ? '+' : '−'}${pctFormat.value.format(Math.abs(diff))}` }
 }
 const expenseVs = computed(() => compare('expense'))
+
+/** 合计金额滚动到新值 */
+const expenseShown = useCountUp(() => data.value?.current.expense)
+const incomeShown = useCountUp(() => data.value?.current.income)
+const balanceShown = useCountUp(() => data.value?.current.balance)
+const avgShown = useCountUp(() => data.value?.avgExpense)
 const incomeVs = computed(() => compare('income'))
 
 /** 对比的日期范围，放在 title 里 */
@@ -205,6 +217,10 @@ function onSliceSelect(slice) {
 
 const pct = (v) => pctFormat.value.format(v)
 
+/** 排行榜换了一批数据（换周期、收支、下钻）时重新挂载，让每行重新依次浮现、进度条重新长出来 */
+const rankKey = ref(0)
+watch([data, () => state.type, drillId], () => rankKey.value++)
+
 // ---------- 趋势 ----------
 
 const compactFormat = computed(
@@ -257,7 +273,7 @@ onMounted(init)
       <NButton size="small" secondary class="retry" @click="init">{{ t('common.retry') }}</NButton>
     </NAlert>
 
-    <main class="grid">
+    <main class="grid sj-stagger">
       <!-- 周期 + 合计 -->
       <section class="sj-card sj-hero summary" data-testid="stats-summary">
         <div class="period-nav">
@@ -269,7 +285,7 @@ onMounted(init)
           >
             <template #icon><ChevronLeft :size="20" /></template>
           </NButton>
-          <h2 class="num">{{ periodTitle }}</h2>
+          <h2 class="num"><SlideText :value="periodKey" :text="periodTitle" /></h2>
           <NButton
             quaternary
             circle
@@ -287,7 +303,7 @@ onMounted(init)
         <div class="totals">
           <div class="total main">
             <span class="sj-muted">{{ t('home.expense') }}</span>
-            <strong class="num expense">{{ data ? money(data.current.expense) : '—' }}</strong>
+            <strong class="num expense">{{ data ? money(expenseShown) : '—' }}</strong>
             <span v-if="expenseVs" class="vs" :title="previousRange">
               <ArrowUpRight v-if="expenseVs.dir === 'up'" :size="14" />
               <ArrowDownRight v-else-if="expenseVs.dir === 'down'" :size="14" />
@@ -296,7 +312,7 @@ onMounted(init)
           </div>
           <div class="total">
             <span class="sj-muted">{{ t('home.income') }}</span>
-            <strong class="num income">{{ data ? money(data.current.income) : '—' }}</strong>
+            <strong class="num income">{{ data ? money(incomeShown) : '—' }}</strong>
             <span v-if="incomeVs" class="vs" :title="previousRange">
               <ArrowUpRight v-if="incomeVs.dir === 'up'" :size="14" />
               <ArrowDownRight v-else-if="incomeVs.dir === 'down'" :size="14" />
@@ -305,11 +321,11 @@ onMounted(init)
           </div>
           <div class="total">
             <span class="sj-muted">{{ t('home.balance') }}</span>
-            <strong class="num">{{ data ? money(data.current.balance) : '—' }}</strong>
+            <strong class="num">{{ data ? money(balanceShown) : '—' }}</strong>
           </div>
           <div class="total">
             <span class="sj-muted">{{ t(`stats.avg.${state.unit}`) }}</span>
-            <strong class="num">{{ data ? money(data.avgExpense) : '—' }}</strong>
+            <strong class="num">{{ data ? money(avgShown) : '—' }}</strong>
           </div>
         </div>
       </section>
@@ -328,14 +344,15 @@ onMounted(init)
       </div>
 
       <!-- 分类占比 + 排行 -->
-      <section class="sj-card categories" data-testid="stats-categories">
+      <section class="sj-card categories" :class="{ stale: loading && data }" data-testid="stats-categories">
         <div class="card-head">
           <template v-if="drilled">
             <NButton quaternary circle size="small" :aria-label="t('stats.back')" @click="drillId = null">
               <template #icon><ArrowLeft :size="18" /></template>
             </NButton>
             <h2>
-              <span class="crumb">{{ t('stats.all') }} /</span> {{ drilled.icon }} {{ name(drilled) }}
+              <span class="crumb">{{ t('stats.all') }} /</span>
+              <CategoryIcon :icon="drilled.icon" /> {{ name(drilled) }}
             </h2>
             <RouterLink class="link small" :to="billsLink(drilled.categoryId)">
               <ReceiptText :size="16" />{{ t('stats.viewBills') }}
@@ -344,77 +361,81 @@ onMounted(init)
           <h2 v-else>{{ t('stats.categoryTitle') }}</h2>
         </div>
 
-        <div v-if="loading && !data" class="skeleton"><NSkeleton circle :width="180" :height="180" /></div>
-        <NEmpty
-          v-else-if="!level.length"
-          class="empty"
-          :description="t('stats.emptyCategory', { type: typeLabel })"
-        />
-        <div v-else class="cat-body">
-          <DonutChart
-            class="donut"
-            :data="slices"
-            :center-label="money(drilled ? drilled.amount : levelTotal)"
-            :center-sub="centerSub"
-            :value-formatter="money"
-            :height="240"
-            :label="t('stats.chartLabel', { type: typeLabel })"
-            @select="onSliceSelect"
+        <Transition name="sj-fade-in">
+          <div v-if="loading && !data" class="skeleton"><NSkeleton circle :width="180" :height="180" /></div>
+          <NEmpty
+            v-else-if="!level.length"
+            class="empty"
+            :description="t('stats.emptyCategory', { type: typeLabel })"
           />
-          <div class="rank">
-            <h3 class="sj-muted small">{{ t('stats.rankTitle') }}</h3>
-            <ol class="rank-list">
-              <li v-for="(r, i) in rows" :key="`${r.categoryId}-${r.self}`">
-                <button type="button" class="rank-row" @click="openCategory(r)">
-                  <span class="idx num sj-muted">{{ i + 1 }}</span>
-                  <span class="icon" aria-hidden="true">{{ r.icon }}</span>
-                  <span class="main">
-                    <span class="line1">
-                      <span class="name">
-                        <span class="dot" :style="{ background: `var(--sj-chart-${r.colorIndex + 1})` }" />{{ r.label }}
+          <div v-else class="cat-body">
+            <DonutChart
+              class="donut"
+              :data="slices"
+              :center-label="money(drilled ? drilled.amount : levelTotal)"
+              :center-sub="centerSub"
+              :value-formatter="money"
+              :height="240"
+              :label="t('stats.chartLabel', { type: typeLabel })"
+              @select="onSliceSelect"
+            />
+            <div class="rank">
+              <h3 class="sj-muted small">{{ t('stats.rankTitle') }}</h3>
+              <ol :key="rankKey" class="rank-list">
+                <li v-for="(r, i) in rows" :key="`${r.categoryId}-${r.self}`" :style="{ '--i': Math.min(i, 10) }">
+                  <button type="button" class="rank-row sj-press-row" @click="openCategory(r)">
+                    <span class="idx num sj-muted">{{ i + 1 }}</span>
+                    <span class="icon" aria-hidden="true"><CategoryIcon :icon="r.icon" /></span>
+                    <span class="main">
+                      <span class="line1">
+                        <span class="name">
+                          <span class="dot" :style="{ background: `var(--sj-chart-${r.colorIndex + 1})` }" />{{ r.label }}
+                        </span>
+                        <span class="num amount">{{ money(r.amount) }}</span>
                       </span>
-                      <span class="num amount">{{ money(r.amount) }}</span>
+                      <span class="bar" aria-hidden="true">
+                        <span
+                          :style="{ width: `${Math.max(r.share * 100, 1)}%`, background: `var(--sj-chart-${r.colorIndex + 1})` }"
+                        />
+                      </span>
+                      <span class="line2 sj-muted">
+                        <span class="num">{{ pct(r.share) }}</span>
+                        <span>{{ t('stats.count', { n: r.count }) }}</span>
+                      </span>
                     </span>
-                    <span class="bar" aria-hidden="true">
-                      <span
-                        :style="{ width: `${Math.max(r.share * 100, 1)}%`, background: `var(--sj-chart-${r.colorIndex + 1})` }"
-                      />
+                    <span class="go sj-muted" :title="!drilled && r.children.length ? t('stats.drill') : t('stats.viewBills')">
+                      <ChevronRight :size="18" />
                     </span>
-                    <span class="line2 sj-muted">
-                      <span class="num">{{ pct(r.share) }}</span>
-                      <span>{{ t('stats.count', { n: r.count }) }}</span>
-                    </span>
-                  </span>
-                  <span class="go sj-muted" :title="!drilled && r.children.length ? t('stats.drill') : t('stats.viewBills')">
-                    <ChevronRight :size="18" />
-                  </span>
-                </button>
-              </li>
-            </ol>
+                  </button>
+                </li>
+              </ol>
+            </div>
           </div>
-        </div>
+        </Transition>
       </section>
 
       <!-- 趋势 -->
-      <section class="sj-card trend" data-testid="stats-trend">
+      <section class="sj-card trend" :class="{ stale: loading && data }" data-testid="stats-trend">
         <div class="card-head">
           <h2>{{ t(`stats.trendTitle.${state.unit}`, { type: typeLabel }) }}</h2>
           <span v-if="yearly && hasTrend" class="sj-muted small">{{ t('stats.trendHint') }}</span>
         </div>
-        <div v-if="loading && !data" class="skeleton"><NSkeleton text :repeat="4" /></div>
-        <NEmpty v-else-if="!hasTrend" class="empty" :description="t('stats.emptyCategory', { type: typeLabel })" />
-        <TrendChart
-          v-else
-          :points="trendPoints"
-          :tone="state.type === 'EXPENSE' ? 'expense' : 'income'"
-          :average="state.type === 'EXPENSE' ? data.avgExpense : null"
-          :average-label="t(`stats.avgLine.${state.unit}`)"
-          :value-formatter="money"
-          :axis-formatter="axisMoney"
-          :clickable="yearly"
-          :label="t('stats.trendLabel', { type: typeLabel })"
-          @select="onTrendSelect"
-        />
+        <Transition name="sj-fade-in">
+          <div v-if="loading && !data" class="skeleton"><NSkeleton text :repeat="4" /></div>
+          <NEmpty v-else-if="!hasTrend" class="empty" :description="t('stats.emptyCategory', { type: typeLabel })" />
+          <TrendChart
+            v-else
+            :points="trendPoints"
+            :tone="state.type === 'EXPENSE' ? 'expense' : 'income'"
+            :average="state.type === 'EXPENSE' ? data.avgExpense : null"
+            :average-label="t(`stats.avgLine.${state.unit}`)"
+            :value-formatter="money"
+            :axis-formatter="axisMoney"
+            :clickable="yearly"
+            :label="t('stats.trendLabel', { type: typeLabel })"
+            @select="onTrendSelect"
+          />
+        </Transition>
       </section>
     </main>
   </div>
@@ -523,6 +544,15 @@ h3 {
   width: 200px;
 }
 
+/* 换周期加载中：旧内容先变淡，新数据到了再恢复（不清空，避免高度跳动） */
+.categories,
+.trend {
+  transition: opacity var(--sj-dur-base) var(--sj-ease-standard);
+  &.stale {
+    opacity: 0.55;
+  }
+}
+
 /* 分类卡 */
 .card-head {
   display: flex;
@@ -565,6 +595,10 @@ h3 {
   flex-direction: column;
   gap: 2px;
 }
+.rank-list > li {
+  animation: sj-rise-in var(--sj-dur-base) var(--sj-ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * var(--sj-stagger));
+}
 .rank-row {
   .sj-reset-button();
   width: 100%;
@@ -578,6 +612,9 @@ h3 {
   cursor: pointer;
   &:hover {
     background: var(--sj-soft);
+    .go {
+      transform: translateX(3px);
+    }
   }
 }
 .idx {
@@ -638,10 +675,15 @@ h3 {
     display: block;
     height: 100%;
     border-radius: 3px;
+    transform-origin: left center;
+    /* 进度条从左边长出来（只在这一行出现时播一次） */
+    animation: sj-grow-x var(--sj-dur-slow) var(--sj-ease-out) backwards;
+    animation-delay: calc(var(--i, 0) * var(--sj-stagger) + var(--sj-dur-fast));
   }
 }
 .go {
   display: inline-flex;
+  transition: transform var(--sj-dur-base) var(--sj-ease-spring);
 }
 .skeleton {
   display: flex;

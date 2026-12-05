@@ -107,6 +107,24 @@
   --sj-shadow-sticker-pressed: 1px 1px 0 var(--sj-ink);
   --sj-sticker-ink: var(--sj-ink); // 贴纸描边色（兔耳朵等装饰也用它）
   --sj-sticker-press: translate(2px, 2px); // 按下时贴纸的位移，配合阴影方向
+  // 悬停时贴纸「抬起」：往阴影的反方向挪一点，阴影变长
+  --sj-sticker-lift: translate(-1px, -1px);
+  --sj-shadow-sticker-hover: 4px 4px 0 var(--sj-sticker-ink);
+
+  // —— 动效（时长 + 缓动），用法和取值说明见 docs/设计变量.md「动效」 ——
+  // 系统开了「减少动态效果」时，文件末尾会把时长全部压到接近 0
+  --sj-dur-instant: 70ms; // 按下
+  --sj-dur-fast: 150ms; // 悬停、颜色变化、离场
+  --sj-dur-base: 240ms; // 进场、弹窗、指示器滑动
+  --sj-dur-slow: 380ms; // 页面切换、大块内容
+  --sj-dur-count: 650ms; // 金额数字滚动（JS 读取）
+  --sj-dur-chart: 700ms; // 图表入场（JS 读取）
+  --sj-stagger: 28ms; // 列表依次出现的间隔
+  --sj-ease-standard: cubic-bezier(0.2, 0, 0, 1); // 一般过渡
+  --sj-ease-out: cubic-bezier(0.16, 1, 0.3, 1); // 进场：快起慢停
+  --sj-ease-in: cubic-bezier(0.4, 0, 1, 1); // 离场：慢起快走
+  --sj-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1); // 带一点回弹：按钮松开、指示器、弹窗
+  --sj-rise: 8px; // 进场时从下方升起的距离
 
   color-scheme: light;
 }
@@ -211,6 +229,14 @@
   --sj-shadow-sticker-pressed: 0 1px 0 @berry-ink;
   --sj-sticker-ink: @berry-ink;
   --sj-sticker-press: translateY(2px);
+  --sj-sticker-lift: translateY(-1px);
+  --sj-shadow-sticker-hover: 0 4px 0 var(--sj-sticker-ink);
+
+  // 动效：草莓牛奶更软、更「弹」一点
+  --sj-dur-base: 280ms;
+  --sj-dur-slow: 420ms;
+  --sj-ease-spring: cubic-bezier(0.34, 1.75, 0.5, 1);
+  --sj-rise: 12px;
 
   color-scheme: light;
 
@@ -260,5 +286,24 @@
     --sj-sticker-ink: @berry-night-ink;
 
     color-scheme: dark;
+  }
+}
+
+// ================================================================
+// 减少动态效果（系统设置里打开时）：所有时长压到接近 0，位移归零。
+// 用 [data-theme] 是为了盖过各皮肤里的同名变量（tokens 写在 <html> 上）。
+// JS 里的数字滚动、图表动画也读这些变量，同样会跟着关掉。
+// ================================================================
+@media @reduced-motion {
+  :root,
+  [data-theme] {
+    --sj-dur-instant: 0.01ms;
+    --sj-dur-fast: 0.01ms;
+    --sj-dur-base: 0.01ms;
+    --sj-dur-slow: 0.01ms;
+    --sj-dur-count: 0.01ms;
+    --sj-dur-chart: 0.01ms;
+    --sj-stagger: 0ms;
+    --sj-rise: 0px;
   }
 }

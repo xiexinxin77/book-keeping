@@ -40,6 +40,9 @@ function readTokens(theme, mode) {
     'radius-md',
     'radius-lg',
     'radius-pill',
+    'ease-standard',
+    'ease-out',
+    'ease-in',
   ]
   const tokens = Object.fromEntries(names.map((n) => [n, get(n)]))
   probe.remove()
@@ -158,6 +161,10 @@ export function buildNaiveTheme(theme, mode) {
       borderRadiusSmall: '8px',
       heightMedium: '40px',
       heightLarge: '48px',
+      // 缓动曲线和我们自己的动效统一（tokens.less 的 --sj-ease-*）
+      ...(t['ease-standard'] && { cubicBezierEaseInOut: t['ease-standard'] }),
+      ...(t['ease-out'] && { cubicBezierEaseOut: t['ease-out'] }),
+      ...(t['ease-in'] && { cubicBezierEaseIn: t['ease-in'] }),
       boxShadow2: dark ? '0 16px 40px rgba(0, 0, 0, 0.45)' : '0 16px 40px rgba(20, 12, 30, 0.16)',
     },
     Button: {

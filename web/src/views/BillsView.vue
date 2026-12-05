@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { yuanToCents, centsToYuanInput } from '@/utils/money'
@@ -10,6 +10,7 @@ import { useToast } from '@/composables/useToast'
 import { useFormat } from '@/composables/useFormat'
 import { shiftMonth, toDateStr, toMonthStr } from '@/composables/useDates'
 import PageHeader from '@/components/PageHeader.vue'
+import CategoryIcon from '@/components/CategoryIcon.vue'
 import { ChevronLeft, ChevronRight, Funnel, Search } from 'lucide-vue-next'
 import {
   NAlert,
@@ -27,6 +28,8 @@ import {
 import DayGroupList from '@/components/DayGroupList.vue'
 import AddButton from '@/components/AddButton.vue'
 import TransactionDialog from '@/components/TransactionDialog.vue'
+import SlideText from '@/components/SlideText.vue'
+import { useCountUp } from '@/composables/useMotion'
 
 /**
  * 账单明细（排期 C8、C9）：按月看全部流水，按天分组 + 当日小计，滚动加载；
@@ -65,8 +68,21 @@ const days = ref([])
 const page = ref(0)
 const hasMore = ref(false)
 const loading = ref(false)
+/** 换条件后重新查的那一段时间：旧列表先变淡，新结果到了再换（不清空，避免页面高度跳动） */
+const refreshing = ref(false)
 const error = ref('')
 let seq = 0
+
+/**
+ * 列表整体换掉（换月份、换筛选）时改 key 让列表重新挂载、从头依次浮现；
+ * 记账 / 删除后的刷新不改 key，只让那一笔进出场，其余平滑补位。
+ */
+const listKey = ref(0)
+let swapList = true
+
+const expenseShown = useCountUp(() => summary.value?.expense)
+const incomeShown = useCountUp(() => summary.value?.income)
+const balanceShown = useCountUp(() => summary.value?.balance)
 
 const trees = reactive({ EXPENSE: [], INCOME: [] })
 const dialog = reactive({ open: false, transaction: null })
@@ -88,11 +104,20 @@ const categoryOptions = computed(() => {
     key: tp,
     label: t(tp === 'EXPENSE' ? 'bills.expense' : 'bills.income'),
     children: trees[tp].flatMap((p) => [
-      { value: p.id, label: `${p.icon} ${name(p)}` },
-      ...p.children.map((c) => ({ value: c.id, label: `　${c.icon} ${name(c)}` })),
+      { value: p.id, label: name(p), icon: p.icon, indent: false },
+      ...p.children.map((c) => ({ value: c.id, label: name(c), icon: c.icon, indent: true })),
     ]),
   }))
 })
+
+function renderCategoryOption(option) {
+  if (option.type === 'group' || !option.icon) return option.label
+  return h(
+    'span',
+    { style: `display:inline-flex;align-items:center;gap:6px;${option.indent ? 'padding-left:14px' : ''}` },
+    [h(CategoryIcon, { icon: option.icon, size: 17 }), option.label],
+  )
+}
 
 function categoryType(id) {
   for (const tp of ['EXPENSE', 'INCOME']) {
@@ -160,6 +185,7 @@ async function loadPage(reset) {
   const mySeq = reset ? ++seq : seq
   const next = reset ? 1 : page.value + 1
   loading.value = true
+  if (reset) refreshing.value = true
   error.value = ''
   try {
     const res = await api.transaction.search(ledgerId.value, buildQuery(next))
@@ -170,17 +196,24 @@ async function loadPage(reset) {
       balance: res.balance,
       count: res.count,
     }
+    if (reset && swapList) listKey.value++
+    if (reset) swapList = false
     days.value = reset ? res.days : mergeDays(days.value, res.days)
     page.value = next
     hasMore.value = res.hasMore
   } catch (e) {
     if (mySeq === seq) error.value = errorText(e)
   } finally {
-    if (mySeq === seq) loading.value = false
+    if (mySeq === seq) {
+      loading.value = false
+      refreshing.value = false
+    }
   }
 }
 
-function reload() {
+/** @param {boolean} [swap] true = 条件变了，列表整体换掉（见 listKey） */
+function reload(swap = true) {
+  if (swap) swapList = true
   syncUrl()
   hasMore.value = false
   return loadPage(true)
@@ -220,7 +253,7 @@ watch(
   () => filters.keyword,
   () => {
     clearTimeout(keywordTimer)
-    keywordTimer = setTimeout(reload, 300)
+    keywordTimer = setTimeout(() => reload(), 300)
   },
 )
 
@@ -326,15 +359,15 @@ async function onSaved(saved, { created, again }) {
   const savedMonth = saved.occurredAt.slice(0, 7)
   if (filters.year) {
     if (savedMonth.slice(0, 4) !== filters.year) filters.year = savedMonth.slice(0, 4)
-    else await reload()
+    else await reload(false)
   } else if (savedMonth !== filters.month) {
     filters.month = savedMonth // watch 会重新查
-  } else await reload()
+  } else await reload(false)
 }
 async function onDeleted() {
   dialog.open = false
   toast.show(t('txn.deleted'))
-  await reload()
+  await reload(false)
 }
 </script>
 
@@ -356,7 +389,7 @@ async function onDeleted() {
           >
             <template #icon><ChevronLeft :size="20" /></template>
           </NButton>
-          <h2 class="num">{{ periodTitle }}</h2>
+          <h2 class="num"><SlideText :value="filters.year || filters.month" :text="periodTitle" /></h2>
           <NButton
             quaternary
             circle
@@ -373,15 +406,15 @@ async function onDeleted() {
         <div class="totals" data-testid="bills-totals">
           <div class="total">
             <span class="sj-muted">{{ t('home.expense') }}</span>
-            <strong class="num expense">{{ summary ? money(summary.expense) : '—' }}</strong>
+            <strong class="num expense">{{ summary ? money(expenseShown) : '—' }}</strong>
           </div>
           <div class="total">
             <span class="sj-muted">{{ t('home.income') }}</span>
-            <strong class="num income">{{ summary ? money(summary.income) : '—' }}</strong>
+            <strong class="num income">{{ summary ? money(incomeShown) : '—' }}</strong>
           </div>
           <div class="total">
             <span class="sj-muted">{{ t('home.balance') }}</span>
-            <strong class="num">{{ summary ? money(summary.balance) : '—' }}</strong>
+            <strong class="num">{{ summary ? money(balanceShown) : '—' }}</strong>
           </div>
         </div>
       </div>
@@ -404,6 +437,7 @@ async function onDeleted() {
           :aria-label="t('txn.category')"
           :value="filters.categoryId"
           :options="categoryOptions"
+          :render-label="renderCategoryOption"
           :placeholder="t('bills.allCategories')"
           :consistent-menu-width="false"
           :theme-overrides="pillSelect"
@@ -431,51 +465,55 @@ async function onDeleted() {
         </NButton>
       </div>
 
-      <div v-if="showMore" class="filters more">
-        <label class="range">
-          <span class="sj-muted">{{ t('bills.minAmount') }}</span>
-          <NInputNumber
-            class="num"
-            :value="amountValue('min')"
-            :min="0"
-            :precision="2"
-            :show-button="false"
-            :update-value-on-input="false"
-            round
-            placeholder="0"
-            clearable
-            @update:value="(v) => setAmount('min', v)"
-          />
-        </label>
-        <span class="sj-muted">—</span>
-        <label class="range">
-          <span class="sj-muted">{{ t('bills.maxAmount') }}</span>
-          <NInputNumber
-            class="num"
-            :value="amountValue('max')"
-            :min="0"
-            :precision="2"
-            :show-button="false"
-            :update-value-on-input="false"
-            round
-            placeholder="∞"
-            clearable
-            @update:value="(v) => setAmount('max', v)"
-          />
-        </label>
-        <p v-if="amountRange.invalid" class="sj-error range-error">
-          {{ t('bills.amountRangeInvalid') }}
-        </p>
-      </div>
+      <Transition name="sj-fade-in">
+        <div v-if="showMore" class="filters more">
+          <label class="range">
+            <span class="sj-muted">{{ t('bills.minAmount') }}</span>
+            <NInputNumber
+              class="num"
+              :value="amountValue('min')"
+              :min="0"
+              :precision="2"
+              :show-button="false"
+              :update-value-on-input="false"
+              round
+              placeholder="0"
+              clearable
+              @update:value="(v) => setAmount('min', v)"
+            />
+          </label>
+          <span class="sj-muted">—</span>
+          <label class="range">
+            <span class="sj-muted">{{ t('bills.maxAmount') }}</span>
+            <NInputNumber
+              class="num"
+              :value="amountValue('max')"
+              :min="0"
+              :precision="2"
+              :show-button="false"
+              :update-value-on-input="false"
+              round
+              placeholder="∞"
+              clearable
+              @update:value="(v) => setAmount('max', v)"
+            />
+          </label>
+          <p v-if="amountRange.invalid" class="sj-error range-error">
+            {{ t('bills.amountRangeInvalid') }}
+          </p>
+        </div>
+      </Transition>
 
-      <div v-if="filtered" class="filtered-bar">
-        <NTag round :bordered="false" type="primary" size="small">
-          {{ t('bills.filteredCount', { n: summary?.count ?? 0 }) }}
-        </NTag>
-        <NButton text type="primary" size="small" @click="resetFilters">
-          {{ t('bills.reset') }}
-        </NButton>
-      </div>
+      <Transition name="sj-fade-in">
+        <div v-if="filtered" class="filtered-bar">
+          <NTag round :bordered="false" type="primary" size="small">
+            {{ t('bills.filteredCount', { n: summary?.count ?? 0 }) }}
+          </NTag>
+          <NButton text type="primary" size="small" @click="resetFilters">
+            {{ t('bills.reset') }}
+          </NButton>
+        </div>
+      </Transition>
     </section>
 
     <NAlert v-if="error" type="error" class="banner" role="alert">
@@ -484,28 +522,30 @@ async function onDeleted() {
     </NAlert>
 
     <!-- 流水 -->
-    <section class="sj-card list">
+    <section class="sj-card list" :class="{ stale: refreshing && days.length }">
       <div v-if="summary && !filtered && summary.count" class="list-head sj-muted small">
         {{ t('bills.count', { n: summary.count }) }}
       </div>
 
-      <NEmpty
-        v-if="summary && !days.length && !loading"
-        class="empty"
-        :description="filtered ? t('bills.emptyFiltered') : t('bills.empty')"
-      >
-        <template #icon>
-          <span class="empty-icon" aria-hidden="true">{{ filtered ? '🔍' : '🫙' }}</span>
-        </template>
-        <template #extra>
-          <span class="sj-muted small">{{ filtered ? t('bills.emptyFilteredHint') : t('home.emptyHint') }}</span>
-        </template>
-      </NEmpty>
+      <Transition name="sj-fade-in">
+        <NEmpty
+          v-if="summary && !days.length && !loading"
+          class="empty"
+          :description="filtered ? t('bills.emptyFiltered') : t('bills.empty')"
+        >
+          <template #icon>
+            <span class="empty-icon" aria-hidden="true">{{ filtered ? '🔍' : '🫙' }}</span>
+          </template>
+          <template #extra>
+            <span class="sj-muted small">{{ filtered ? t('bills.emptyFilteredHint') : t('home.emptyHint') }}</span>
+          </template>
+        </NEmpty>
+      </Transition>
 
-      <DayGroupList :days="days" :readonly="readonly" @edit="openEdit" />
+      <DayGroupList :key="listKey" :days="days" :readonly="readonly" @edit="openEdit" />
 
       <div ref="sentinel" class="sentinel" />
-      <div v-if="loading" class="center"><NSpin size="small" :description="t('common.loading')" /></div>
+      <div v-if="loading && (!refreshing || !days.length)" class="center"><NSpin size="small" :description="t('common.loading')" /></div>
       <div v-else-if="hasMore" class="center">
         <NButton secondary @click="loadPage(false)">
           {{ t('bills.loadMore') }}
@@ -637,6 +677,12 @@ async function onDeleted() {
 }
 .list-head {
   margin-bottom: var(--sj-space-2);
+}
+.list {
+  transition: opacity var(--sj-dur-base) var(--sj-ease-standard);
+  &.stale {
+    opacity: 0.55;
+  }
 }
 .small {
   font-size: var(--sj-fs-sm);

@@ -2,6 +2,7 @@ package com.sugarjar.module.auth;
 
 import com.sugarjar.common.ApiResult;
 import com.sugarjar.module.auth.dto.LoginRequest;
+import com.sugarjar.module.auth.dto.PasswordAuthRequest;
 import com.sugarjar.module.auth.dto.RefreshRequest;
 import com.sugarjar.module.auth.dto.SmsCodeRequest;
 import com.sugarjar.module.auth.dto.SmsCodeResponse;
@@ -33,6 +34,18 @@ public class AuthController {
     @PostMapping("/login")
     public ApiResult<TokenResponse> login(@Valid @RequestBody LoginRequest req) {
         return ApiResult.ok(authService.login(req.getPhone(), req.getCode()));
+    }
+
+    @Operation(summary = "手机号 + 密码注册", description = "创建新账号并自动创建个人账本，返回登录令牌")
+    @PostMapping("/register")
+    public ApiResult<TokenResponse> register(@Valid @RequestBody PasswordAuthRequest req) {
+        return ApiResult.ok(authService.registerWithPassword(req.getPhone(), req.getPassword()));
+    }
+
+    @Operation(summary = "手机号 + 密码登录")
+    @PostMapping("/login-password")
+    public ApiResult<TokenResponse> loginWithPassword(@Valid @RequestBody PasswordAuthRequest req) {
+        return ApiResult.ok(authService.loginWithPassword(req.getPhone(), req.getPassword()));
     }
 
     @Operation(summary = "用 refreshToken 换新的令牌")

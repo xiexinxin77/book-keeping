@@ -72,6 +72,8 @@ export const api = {
     sendSmsCode: (phone) => http.post('/api/auth/sms-code', { phone }),
     /** @returns {Promise<{ accessToken: string, refreshToken: string }>} */
     login: (phone, code) => http.post('/api/auth/login', { phone, code }),
+    /** @returns {Promise<{ accessToken: string, refreshToken: string }>} */
+    loginByPassword: (phone, password) => http.post('/api/auth/login-password', { phone, password }),
   },
   admin: {
     /** @returns {Promise<{ userCount: number, ledgerCount: number, recognitionPrimary?: Record<string, string>, recognitionFallback?: Record<string, string> }>} */

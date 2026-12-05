@@ -81,14 +81,17 @@ function press(k) {
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+  /* 松开带回弹，按下用极短时长（手感更脆） */
   transition:
-    transform 0.06s ease,
-    background-color 0.12s ease;
+    transform var(--sj-dur-base) var(--sj-ease-spring),
+    background-color var(--sj-dur-fast) var(--sj-ease-standard),
+    box-shadow var(--sj-dur-base) var(--sj-ease-spring);
   &:hover {
     background: var(--sj-bg);
   }
   &:active {
-    transform: translateY(1px) scale(0.97);
+    transform: translateY(1px) scale(0.94);
+    transition-duration: var(--sj-dur-instant);
   }
   &.op {
     background: var(--sj-soft);
@@ -109,6 +112,9 @@ function press(k) {
     &:active {
       transform: translate(2px, 2px);
       box-shadow: none;
+    }
+    &:hover {
+      background: var(--sj-accent);
     }
   }
 }

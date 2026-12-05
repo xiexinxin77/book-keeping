@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { findTheme } from '@/theme'
@@ -27,6 +27,31 @@ const tabs = [
   { name: 'categories', icon: LayoutGrid, label: 'nav.categories' },
 ]
 
+// ---------- 页面标签的滑动高亮块 ----------
+// 高亮块是一个绝对定位的胶囊，用 transform 移到当前标签下面，切换页面时滑过去（不是瞬间跳色）。
+// 宽度跟着标签文字变（中英文不一样），所以要量；第一次定位不播动画。
+const navEl = ref(null)
+const pill = reactive({ x: 0, w: 0, show: false, ready: false })
+let resizeObserver
+
+function measure() {
+  const nav = navEl.value
+  const active = nav?.querySelector('[aria-current="page"]')
+  if (!nav || !active) {
+    pill.show = false
+    return
+  }
+  pill.x = active.offsetLeft
+  pill.w = active.offsetWidth
+  pill.show = true
+  if (!pill.ready) requestAnimationFrame(() => (pill.ready = true))
+}
+
+watch(
+  () => [route.name, prefs.language],
+  () => nextTick(measure),
+)
+
 const bunny = computed(() => findTheme(prefs.theme).mascot === 'bunny')
 const initial = computed(() => (auth.user?.nickname ?? '').trim().slice(0, 1) || '🍬')
 
@@ -44,7 +69,12 @@ async function logout() {
 
 onMounted(() => {
   if (!auth.user) auth.fetchMe().catch(() => {})
+  measure()
+  document.fonts?.ready.then(measure, () => {})
+  resizeObserver = new ResizeObserver(measure)
+  if (navEl.value) resizeObserver.observe(navEl.value)
 })
+onBeforeUnmount(() => resizeObserver?.disconnect())
 </script>
 
 <template>
@@ -56,7 +86,13 @@ onMounted(() => {
         <span class="name">{{ t('app.name') }}</span>
       </RouterLink>
 
-      <nav class="tabs" :aria-label="t('nav.main')">
+      <nav ref="navEl" class="tabs" :aria-label="t('nav.main')">
+        <span
+          class="tab-pill"
+          :class="{ show: pill.show, ready: pill.ready }"
+          :style="{ width: `${pill.w}px`, transform: `translateX(${pill.x}px)` }"
+          aria-hidden="true"
+        />
         <RouterLink
           v-for="tab in tabs"
           :key="tab.name"
@@ -154,6 +190,7 @@ onMounted(() => {
 }
 /* 页面标签：卡片色胶囊里放几个标签，当前页用主色填充 */
 .tabs {
+  position: relative;
   display: flex;
   gap: 2px;
   margin: 0 auto;
@@ -162,7 +199,27 @@ onMounted(() => {
   background: var(--sj-card);
   box-shadow: var(--sj-shadow-card);
 }
+.tab-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: var(--sj-radius-pill);
+  background: var(--sj-primary);
+  opacity: 0;
+  pointer-events: none;
+  &.show {
+    opacity: 1;
+  }
+  &.ready {
+    transition:
+      transform var(--sj-dur-slow) var(--sj-ease-spring),
+      width var(--sj-dur-slow) var(--sj-ease-spring),
+      opacity var(--sj-dur-fast) var(--sj-ease-standard);
+  }
+}
 .tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -175,16 +232,22 @@ onMounted(() => {
   text-decoration: none;
   white-space: nowrap;
   transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
-  &:hover {
+    background-color var(--sj-dur-fast) var(--sj-ease-standard),
+    color var(--sj-dur-base) var(--sj-ease-standard);
+  &:hover:not([aria-current='page']) {
     color: var(--sj-ink);
     background: var(--sj-soft);
   }
+  /* 当前页的底色由 .tab-pill 提供（会滑动），这里只换文字颜色 */
   &[aria-current='page'] {
-    background: var(--sj-primary);
     color: var(--sj-on-primary);
     font-weight: var(--sj-fw-bold);
+  }
+  svg {
+    transition: transform var(--sj-dur-base) var(--sj-ease-spring);
+  }
+  &:hover svg {
+    transform: translateY(-1px) rotate(-6deg);
   }
 }
 .account {
@@ -195,6 +258,11 @@ onMounted(() => {
   margin-left: 0;
 }
 .avatar-btn {
+  transition: transform var(--sj-dur-base) var(--sj-ease-spring);
+  &:active {
+    transform: scale(0.95);
+    transition-duration: var(--sj-dur-instant);
+  }
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -210,7 +278,7 @@ onMounted(() => {
   }
 }
 .caret {
-  transition: transform 0.15s ease;
+  transition: transform var(--sj-dur-base) var(--sj-ease-spring);
 }
 .avatar {
   flex: none;

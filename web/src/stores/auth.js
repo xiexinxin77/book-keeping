@@ -10,13 +10,24 @@ export const useAuthStore = defineStore('auth', () => {
   const user = ref(null)
   const isLoggedIn = computed(() => !!tokens.value)
 
-  async function login(phone, code) {
-    const res = await api.auth.login(phone, code)
+  function applyAuthResult(res) {
     saveTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken })
     user.value = res.user
     // 登录后以服务器上保存的偏好为准
     usePrefsStore().setAll({ language: res.user.language, colorMode: res.user.colorMode, theme: res.user.theme })
     return res
+  }
+
+  async function login(phone, code) {
+    return applyAuthResult(await api.auth.login(phone, code))
+  }
+
+  async function loginByPassword(phone, password) {
+    return applyAuthResult(await api.auth.loginByPassword(phone, password))
+  }
+
+  async function registerByPassword(phone, password) {
+    return applyAuthResult(await api.auth.registerByPassword(phone, password))
   }
 
   async function fetchMe() {
@@ -32,5 +43,5 @@ export const useAuthStore = defineStore('auth', () => {
     if (rt) await api.auth.logout(rt).catch(() => {})
   }
 
-  return { user, isLoggedIn, login, fetchMe, logout }
+  return { user, isLoggedIn, login, loginByPassword, registerByPassword, fetchMe, logout }
 })

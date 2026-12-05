@@ -21,6 +21,7 @@ public class AppUser {
     @TableId(type = IdType.AUTO)
     private Long id;
     private String phone;
+    private String passwordHash;
     private String nickname;
     private String avatarUrl;
     /** USER / ADMIN */

@@ -64,7 +64,7 @@ const bunny = computed(() => findTheme(prefs.theme).mascot === 'bunny')
   fill: #ffe1e9;
 }
 .sj-add:hover:not(:disabled) .ears {
-  animation: wiggle 0.5s ease;
+  animation: wiggle calc(var(--sj-dur-slow) + var(--sj-dur-base)) var(--sj-ease-standard);
 }
 @keyframes wiggle {
   30% {

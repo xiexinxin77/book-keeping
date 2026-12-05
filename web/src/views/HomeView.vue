@@ -16,6 +16,8 @@ import TransactionDialog from '@/components/TransactionDialog.vue'
 import DayGroupList from '@/components/DayGroupList.vue'
 import AddButton from '@/components/AddButton.vue'
 import BunnyMascot from '@/components/BunnyMascot.vue'
+import SlideText from '@/components/SlideText.vue'
+import { useCountUp } from '@/composables/useMotion'
 import { findTheme } from '@/theme'
 
 const { t } = useI18n()
@@ -42,6 +44,14 @@ const readonly = computed(() => ledgerStore.current?.status === 'ARCHIVED')
 // ---------- 显示 ----------
 
 const monthTitle = computed(() => monthLabel(month.value))
+
+/** 合计金额滚动到新值（翻月、记账后） */
+const expenseShown = useCountUp(() => data.value?.expense)
+const incomeShown = useCountUp(() => data.value?.income)
+const balanceShown = useCountUp(() => data.value?.balance)
+
+/** 列表整体换掉（翻月、换账本）时重新挂载，从头依次浮现；同一个月里增删一笔只动那一笔 */
+const listKey = computed(() => `${ledgerId.value}-${month.value}`)
 
 /** 支出按一级分类汇总，给环形图用（单位：元） */
 const breakdown = computed(() => {
@@ -157,14 +167,14 @@ onMounted(load)
       <NButton size="small" secondary class="retry" @click="load">{{ t('common.retry') }}</NButton>
     </NAlert>
 
-    <main class="grid">
+    <main class="grid sj-stagger">
       <!-- 本月概览 -->
       <section class="sj-card sj-hero summary">
         <div class="month-nav">
           <NButton quaternary circle :aria-label="t('home.prevMonth')" @click="goMonth(-1)">
             <template #icon><ChevronLeft :size="20" /></template>
           </NButton>
-          <h1 class="num">{{ monthTitle }}</h1>
+          <h1 class="num"><SlideText :value="month" :text="monthTitle" /></h1>
           <NButton
             quaternary
             circle
@@ -195,15 +205,15 @@ onMounted(load)
         <div class="totals">
           <div class="total main">
             <span class="sj-muted">{{ t('home.expense') }}</span>
-            <strong class="num expense">{{ data ? money(data.expense) : '—' }}</strong>
+            <strong class="num expense">{{ data ? money(expenseShown) : '—' }}</strong>
           </div>
           <div class="total">
             <span class="sj-muted">{{ t('home.income') }}</span>
-            <strong class="num income">{{ data ? money(data.income) : '—' }}</strong>
+            <strong class="num income">{{ data ? money(incomeShown) : '—' }}</strong>
           </div>
           <div class="total">
             <span class="sj-muted">{{ t('home.balance') }}</span>
-            <strong class="num">{{ data ? money(data.balance) : '—' }}</strong>
+            <strong class="num">{{ data ? money(balanceShown) : '—' }}</strong>
           </div>
         </div>
 
@@ -231,35 +241,40 @@ onMounted(load)
           </span>
         </div>
 
-        <div v-if="loading || (!data && !error)" class="skeleton" :aria-label="t('common.loading')">
-          <NSkeleton text :repeat="4" />
-        </div>
-        <NEmpty v-else-if="data && !data.days.length" class="empty" :description="t('home.empty')">
-          <template #icon>
-            <BunnyMascot v-if="hasBunny" :size="96" />
-            <span v-else class="empty-icon" aria-hidden="true">🫙</span>
-          </template>
-          <template #extra>
-            <span class="sj-muted small">{{ t('home.emptyHint') }}</span>
-          </template>
-        </NEmpty>
+        <!-- 骨架屏 / 空状态：出现时淡入，消失时立即让位（列表条目会自己依次浮现，不会先留一块空白再跳上去） -->
+        <Transition name="sj-fade-in">
+          <div v-if="loading || (!data && !error)" class="skeleton" :aria-label="t('common.loading')">
+            <NSkeleton text :repeat="4" />
+          </div>
+          <NEmpty v-else-if="data && !data.days.length" class="empty" :description="t('home.empty')">
+            <template #icon>
+              <BunnyMascot v-if="hasBunny" :size="96" />
+              <span v-else class="empty-icon" aria-hidden="true">🫙</span>
+            </template>
+            <template #extra>
+              <span class="sj-muted small">{{ t('home.emptyHint') }}</span>
+            </template>
+          </NEmpty>
+        </Transition>
 
-        <DayGroupList :days="data?.days ?? []" :readonly="readonly" @edit="openEdit" />
+        <DayGroupList :key="listKey" :days="data?.days ?? []" :readonly="readonly" @edit="openEdit" />
       </section>
 
       <!-- 支出构成 -->
       <section class="sj-card chart">
         <h2>{{ t('home.chartTitle') }}</h2>
-        <DonutChart v-if="breakdown.length" :data="breakdown" :center-label="money(data.expense)" />
-        <NEmpty v-else size="small" :description="t('home.chartEmpty')" class="chart-empty" />
-        <ul v-if="breakdown.length" class="legend">
-          <li v-for="b in breakdown.slice(0, 6)" :key="b.id">
+        <Transition name="sj-fade" mode="out-in">
+          <DonutChart v-if="breakdown.length" :data="breakdown" :center-label="money(data.expense)" />
+          <NEmpty v-else-if="data" size="small" :description="t('home.chartEmpty')" class="chart-empty" />
+        </Transition>
+        <TransitionGroup v-if="breakdown.length" tag="ul" name="sj-list" class="legend" appear>
+          <li v-for="(b, i) in breakdown.slice(0, 6)" :key="b.id" :style="{ '--i': i }">
             <RouterLink :to="{ name: 'bills', query: { month, type: 'EXPENSE', categoryId: b.id } }">
               <span>{{ b.name }}</span>
               <span class="num">{{ money(Math.round(b.value * 100)) }}</span>
             </RouterLink>
           </li>
-        </ul>
+        </TransitionGroup>
       </section>
     </main>
 
@@ -423,7 +438,11 @@ ul {
   margin: 0;
   padding: 0;
 }
+.legend {
+  position: relative;
+}
 .legend a {
+  transition: background-color var(--sj-dur-fast) var(--sj-ease-standard);
   display: flex;
   justify-content: space-between;
   padding: 4px var(--sj-space-2);
@@ -442,6 +461,12 @@ ul {
   gap: var(--sj-space-3);
 }
 .view-all {
+  svg {
+    transition: transform var(--sj-dur-base) var(--sj-ease-spring);
+  }
+  &:hover svg {
+    transform: translateX(3px);
+  }
   display: inline-flex;
   align-items: center;
   color: var(--sj-primary-text);

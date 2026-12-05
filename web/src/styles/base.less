@@ -16,8 +16,8 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   transition:
-    background-color 0.2s ease,
-    color 0.2s ease;
+    background-color var(--sj-dur-base) var(--sj-ease-standard),
+    color var(--sj-dur-base) var(--sj-ease-standard);
 }
 body {
   min-height: 100vh;
@@ -66,12 +66,20 @@ select {
   font-weight: var(--sj-fw-bold);
   box-shadow: var(--sj-shadow-sticker);
   cursor: pointer;
+  /* 松开时带回弹；按下时（:active）换成极短的时长，手感更「脆」 */
   transition:
-    transform 0.08s ease,
-    box-shadow 0.08s ease;
+    transform var(--sj-dur-base) var(--sj-ease-spring),
+    box-shadow var(--sj-dur-base) var(--sj-ease-spring);
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      transform: var(--sj-sticker-lift);
+      box-shadow: var(--sj-shadow-sticker-hover);
+    }
+  }
   &:active:not(:disabled) {
     transform: var(--sj-sticker-press);
     box-shadow: var(--sj-shadow-sticker-pressed);
+    transition-duration: var(--sj-dur-instant);
   }
   &:disabled {
     .sj-disabled();
@@ -139,4 +147,60 @@ select {
 /* 分段选择器（NTabs type="segment"）的滑块：Naive 默认投影换成卡片阴影 */
 .n-tabs .n-tabs-rail .n-tabs-capsule {
   box-shadow: var(--sj-shadow-card);
+}
+
+/* ---------------- Naive UI 的动效（和 motion.less 同一套时长 / 缓动） ---------------- */
+
+/* 按钮：按下缩一点，松开回弹。要把 Naive 原有的颜色过渡一起写上，否则会被这条 transition 覆盖掉 */
+.n-button {
+  transition:
+    color var(--sj-dur-fast) var(--sj-ease-standard),
+    background-color var(--sj-dur-fast) var(--sj-ease-standard),
+    opacity var(--sj-dur-fast) var(--sj-ease-standard),
+    border-color var(--sj-dur-fast) var(--sj-ease-standard),
+    transform var(--sj-dur-base) var(--sj-ease-spring);
+  &:not(.n-button--disabled):active {
+    transform: scale(0.95);
+    transition-duration: var(--sj-dur-instant);
+  }
+}
+
+/* 弹窗（记一笔、分类）：从下方升起 + 轻微放大，带一点回弹；关闭时更快地沉下去。
+   Naive 自带的是 fade-in-scale-up，这里只改它的时长、曲线和位移。弹窗上写了 transform-origin="center"。 */
+.n-modal.sj-modal {
+  &.fade-in-scale-up-transition-enter-active {
+    transition:
+      opacity var(--sj-dur-base) var(--sj-ease-out),
+      transform var(--sj-dur-slow) var(--sj-ease-spring);
+  }
+  &.fade-in-scale-up-transition-leave-active {
+    transition:
+      opacity var(--sj-dur-fast) var(--sj-ease-in),
+      transform var(--sj-dur-fast) var(--sj-ease-in);
+  }
+  &.fade-in-scale-up-transition-enter-from {
+    opacity: 0;
+    transform: translateY(calc(var(--sj-rise) * 3)) scale(0.96);
+  }
+  &.fade-in-scale-up-transition-leave-to {
+    opacity: 0;
+    transform: translateY(var(--sj-rise)) scale(0.98);
+  }
+  /* 手机：更像从底部推上来的抽屉 */
+  @media @screen-md {
+    &.fade-in-scale-up-transition-enter-from {
+      transform: translateY(64px);
+    }
+    &.fade-in-scale-up-transition-leave-to {
+      transform: translateY(40px);
+    }
+  }
+}
+.n-modal-mask {
+  &.fade-in-transition-enter-active {
+    transition: opacity var(--sj-dur-base) var(--sj-ease-out);
+  }
+  &.fade-in-transition-leave-active {
+    transition: opacity var(--sj-dur-fast) var(--sj-ease-in);
+  }
 }

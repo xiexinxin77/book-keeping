@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { NConfigProvider, NMessageProvider, dateEnUS, dateZhCN, enUS, zhCN } from 'naive-ui'
 import { usePrefsStore } from '@/stores/prefs'
 import { buildNaiveTheme } from '@/theme/naive'
+import { flushPageScroll } from '@/router'
 import AppHeader from '@/components/AppHeader.vue'
 import TabBar from '@/components/TabBar.vue'
 
@@ -28,7 +29,13 @@ const locale = computed(() => (prefs.language === 'en-US' ? [enUS, dateEnUS] : [
     <NMessageProvider placement="bottom" :duration="2200" :max="3" container-class="sj-messages">
       <AppHeader v-if="withNav" />
       <div :class="{ 'with-tabbar': withNav }">
-        <RouterView />
+        <!-- 页面切换：旧页面快速淡出，新页面淡入并轻轻升起（motion.less 的 sj-page）。
+             key 用路由名而不是完整地址：账单、统计页只改查询参数时不重新挂载页面 -->
+        <RouterView v-slot="{ Component, route: r }">
+          <Transition name="sj-page" mode="out-in" @after-leave="flushPageScroll">
+            <component :is="Component" :key="r.name" />
+          </Transition>
+        </RouterView>
       </div>
       <TabBar v-if="withNav" />
     </NMessageProvider>

@@ -7,6 +7,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { LegacyGridContainLabel } from 'echarts/features'
 import { readToken } from '@/theme'
 import { usePrefsStore } from '@/stores/prefs'
+import { readDuration } from '@/composables/useMotion'
 
 // ECharts 6 的 grid.containLabel 需要单独引入 LegacyGridContainLabel
 echarts.use([LineChart, GridComponent, TooltipComponent, MarkLineComponent, CanvasRenderer, LegacyGridContainLabel])
@@ -37,78 +38,86 @@ let chart
 let observer
 const prefs = usePrefsStore()
 
-function render() {
+/**
+ * 动画：第一次画是从左往右「画出」折线；之后数据变了平滑过渡；换皮肤 / 深浅色 / 字体加载完不播动画。
+ * 时长取 --sj-dur-chart（减少动态效果时为 0）。
+ */
+function render({ animate = true } = {}) {
   if (!chart) return
+  const dur = animate ? readDuration('chart') : 0
   const color = readToken(props.tone)
   const ink = readToken('ink')
   const muted = readToken('muted')
   const line = readToken('divider') || muted
   const card = readToken('card')
   const font = getComputedStyle(document.documentElement).getPropertyValue('--sj-font-num').trim() || 'sans-serif'
-  chart.setOption(
-    {
-      textStyle: { fontFamily: font },
-      grid: { left: 8, right: 16, top: 24, bottom: 8, containLabel: true },
-      tooltip: {
-        trigger: 'axis',
-        backgroundColor: card,
-        borderColor: card,
-        textStyle: { color: ink },
-        axisPointer: { type: 'line', lineStyle: { color: muted, type: 'dashed' } },
-        formatter: (ps) => {
-          const p = props.points[ps[0].dataIndex]
-          return `<div style="font-size:12px;color:${muted}">${p.title}</div><b>${props.valueFormatter(p.value)}</b>`
-        },
+  chart.setOption({
+    animation: dur >= 16,
+    animationDuration: dur,
+    animationEasing: 'cubicOut',
+    animationDurationUpdate: dur * 0.7,
+    animationEasingUpdate: 'cubicInOut',
+    textStyle: { fontFamily: font },
+    grid: { left: 8, right: 16, top: 24, bottom: 8, containLabel: true },
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: card,
+      borderColor: card,
+      textStyle: { color: ink },
+      axisPointer: { type: 'line', lineStyle: { color: muted, type: 'dashed' } },
+      formatter: (ps) => {
+        const p = props.points[ps[0].dataIndex]
+        return `<div style="font-size:12px;color:${muted}">${p.title}</div><b>${props.valueFormatter(p.value)}</b>`
       },
-      xAxis: {
-        type: 'category',
-        boundaryGap: false,
-        data: props.points.map((p) => p.label),
-        axisLine: { lineStyle: { color: line } },
-        axisTick: { show: false },
-        axisLabel: { color: muted, hideOverlap: true },
-      },
-      yAxis: {
-        type: 'value',
-        splitNumber: 3,
-        axisLabel: { color: muted, formatter: props.axisFormatter },
-        splitLine: { lineStyle: { color: line, type: 'dashed' } },
-      },
-      series: [
-        {
-          type: 'line',
-          data: props.points.map((p) => p.value),
-          smooth: 0.3,
-          showSymbol: false,
-          symbolSize: 8,
-          lineStyle: { width: 2, color },
-          itemStyle: { color, borderColor: card, borderWidth: 2 },
-          emphasis: { focus: 'none', scale: 1.4 },
-          areaStyle: {
-            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: hexAlpha(color, 0.22) },
-              { offset: 1, color: hexAlpha(color, 0) },
-            ]),
-          },
-          markLine:
-            props.average != null && props.average > 0
-              ? {
-                  silent: true,
-                  symbol: 'none',
-                  lineStyle: { color: muted, type: 'dashed', width: 1 },
-                  label: {
-                    position: 'insideEndTop',
-                    color: muted,
-                    formatter: () => `${props.averageLabel} ${props.valueFormatter(props.average)}`,
-                  },
-                  data: [{ yAxis: props.average }],
-                }
-              : undefined,
-        },
-      ],
     },
-    true,
-  )
+    xAxis: {
+      type: 'category',
+      boundaryGap: false,
+      data: props.points.map((p) => p.label),
+      axisLine: { lineStyle: { color: line } },
+      axisTick: { show: false },
+      axisLabel: { color: muted, hideOverlap: true },
+    },
+    yAxis: {
+      type: 'value',
+      splitNumber: 3,
+      axisLabel: { color: muted, formatter: props.axisFormatter },
+      splitLine: { lineStyle: { color: line, type: 'dashed' } },
+    },
+    series: [
+      {
+        id: 'main',
+        type: 'line',
+        data: props.points.map((p) => p.value),
+        smooth: 0.3,
+        showSymbol: false,
+        symbolSize: 8,
+        lineStyle: { width: 2, color },
+        itemStyle: { color, borderColor: card, borderWidth: 2 },
+        emphasis: { focus: 'none', scale: 1.4 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: hexAlpha(color, 0.22) },
+            { offset: 1, color: hexAlpha(color, 0) },
+          ]),
+        },
+        markLine:
+          props.average != null && props.average > 0
+            ? {
+                silent: true,
+                symbol: 'none',
+                lineStyle: { color: muted, type: 'dashed', width: 1 },
+                label: {
+                  position: 'insideEndTop',
+                  color: muted,
+                  formatter: () => `${props.averageLabel} ${props.valueFormatter(props.average)}`,
+                },
+                data: [{ yAxis: props.average }],
+              }
+            : { data: [] }, // 合并模式下要显式清空，否则旧的平均线会留着
+      },
+    ],
+  })
 }
 
 /** '#rrggbb' → rgba，用于面积渐变 */
@@ -132,14 +141,20 @@ onMounted(() => {
     if (p) emit('select', p)
   })
   render()
-  document.fonts?.ready.then(render, () => {})
+  if (document.fonts && document.fonts.status !== 'loaded') {
+    document.fonts.ready.then(() => render({ animate: false }), () => {})
+  }
   observer = new ResizeObserver(() => chart?.resize())
   observer.observe(el.value)
 })
 watch(
-  () => [props.points, props.tone, props.average, prefs.resolvedMode, prefs.theme],
-  () => requestAnimationFrame(render),
+  () => [props.points, props.tone, props.average],
+  () => requestAnimationFrame(() => render()),
   { deep: true },
+)
+watch(
+  () => [prefs.resolvedMode, prefs.theme],
+  () => requestAnimationFrame(() => render({ animate: false })),
 )
 onBeforeUnmount(() => {
   observer?.disconnect()
