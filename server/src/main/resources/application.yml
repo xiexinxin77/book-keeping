@@ -1,0 +1,66 @@
+# 公共配置。环境相关的放在 application-dev.yml / application-prod.yml
+spring:
+  application:
+    name: sugarjar-server
+  profiles:
+    # 默认用 dev；服务器上通过环境变量 SPRING_PROFILES_ACTIVE=prod 切换
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  # 访问不存在的地址时也返回统一的 { code, message } 而不是 Spring 默认的错误页
+  mvc:
+    throw-exception-if-no-handler-found: true
+  web:
+    resources:
+      add-mappings: false
+  jackson:
+    time-zone: Asia/Shanghai
+    default-property-inclusion: non_null
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 30MB
+
+server:
+  port: ${SERVER_PORT:8080}
+
+logging:
+  # Java 8 的默认编码跟随系统，终端不是 UTF-8 时中文日志（包括验证码提示）会变成问号，这里固定为 UTF-8
+  charset:
+    console: UTF-8
+    file: UTF-8
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: method
+
+sugarjar:
+  jwt:
+    access-ttl: 2h
+    refresh-ttl: 30d
+  sms:
+    provider: log
+    code-ttl: 5m
+    send-interval: 60s
+    daily-limit: 10
+    max-verify-attempts: 5
+  ai:
+    recognition:
+      enabled: false
+      timeout: 30s
+      daily-limit-per-user: 20
+      prompt: |
+        你是记账助手。请识别这张微信、支付宝或银行 App 账单截图里的每一笔交易，
+        只输出 JSON 数组，每项包含：amount（元，正数）、direction（EXPENSE 或 INCOME）、
+        merchant、occurredAt（yyyy-MM-dd HH:mm，看不到时间就留空）、note、confidence（0-1）。

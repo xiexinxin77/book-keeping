@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="grape" data-mode="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#5847E8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>糖罐记账 SugarJar</title>
+    <script>
+      // 在页面渲染前应用上次选的皮肤和深浅色，避免先闪一下默认的葡萄汽水（完整逻辑在 src/stores/prefs.js）
+      try {
+        var root = document.documentElement
+        var theme = localStorage.getItem('sugarjar.theme')
+        var mode = localStorage.getItem('sugarjar.colorMode') || 'system'
+        if (theme === 'grape' || theme === 'strawberry') root.dataset.theme = theme
+        if (mode === 'system') mode = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        if (mode === 'light' || mode === 'dark') root.dataset.mode = mode
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
