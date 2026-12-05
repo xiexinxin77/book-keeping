@@ -1,17 +1,20 @@
 <script setup>
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { centsToYuanInput, evalAmountExpr, hasOperator, pressAmountKey, sanitizeAmountExpr } from '@sugarjar/shared'
+import { centsToYuanInput } from '@/utils/money'
+import { evalAmountExpr, hasOperator, pressAmountKey, sanitizeAmountExpr } from '@/utils/amountExpr'
 import { api } from '@/api/http'
 import { useErrorText } from '@/composables/useErrorText'
 import { newClientId, toDateStr, toTimeStr } from '@/composables/useDates'
-import SjIcon from './SjIcon.vue'
+import { Trash2 } from 'lucide-vue-next'
+import { NAlert, NButton, NDatePicker, NInput, NModal, NPopconfirm, NSpin, NTab, NTabs, NTag } from 'naive-ui'
 import AmountKeypad from './AmountKeypad.vue'
 
 /**
  * 记一笔 / 改一笔弹窗。
  * 新建：transaction 为空；保存后关闭，或「再记一笔」（保留收支类型、分类、日期，清空金额和备注）。
- * 编辑：传入一笔账；可以改所有字段，也可以删除（二次确认）。
+ * 编辑：传入一笔账；可以改所有字段，也可以删除（气泡确认）。
+ * 弹窗、日期、备注、按钮用 Naive UI；金额框、数字键盘、分类格子是原型里有特色的部分，保留手写。
  * 金额支持加减算式（如 12+8），用屏幕上的数字键盘或电脑键盘输入都行；保存时自动算出结果（C5）。
  */
 const props = defineProps({
@@ -28,7 +31,6 @@ const errorText = useErrorText()
 
 const MAX_CENTS = 100_000_000_00
 
-const dialog = ref(null)
 const amountInput = ref(null)
 const type = ref('EXPENSE')
 /** 金额输入框里的内容：可能是算式，如「12+8」 */
@@ -39,7 +41,6 @@ const date = ref(toDateStr())
 const note = ref('')
 const busy = ref(false)
 const error = ref('')
-const confirmingDelete = ref(false)
 /** 一次提交一个 clientId；网络失败重试时沿用，后端据此去重，不会记两笔 */
 let clientId = newClientId()
 
@@ -142,7 +143,6 @@ function selectCategoryById(id) {
 
 function reset() {
   error.value = ''
-  confirmingDelete.value = false
   busy.value = false
   clientId = newClientId()
   const tx = props.transaction
@@ -164,21 +164,27 @@ function reset() {
 watch(
   () => props.open,
   async (open) => {
-    if (!dialog.value) return
-    if (open) {
-      if (!dialog.value.open) dialog.value.showModal()
-      await loadCategories()
-      reset()
-      await nextTick()
-      if (!touch) {
-        amountInput.value?.focus()
-        amountInput.value?.select()
-      }
-    } else if (dialog.value.open) {
-      dialog.value.close()
+    if (!open) return
+    await loadCategories()
+    reset()
+    await nextTick()
+    if (!touch) {
+      amountInput.value?.focus()
+      amountInput.value?.select()
     }
   },
 )
+
+/** 支出 / 收入切换：选中项文字用支出红 / 收入绿 */
+const typeTabColors = computed(() => ({
+  tabTextColorActiveSegment: type.value === 'EXPENSE' ? 'var(--sj-expense)' : 'var(--sj-income)',
+}))
+
+/** 日期选择只允许 2000~2099 年（和后端校验一致） */
+const outOfRange = (ts) => {
+  const y = new Date(ts).getFullYear()
+  return y < 2000 || y > 2099
+}
 
 function switchType(tp) {
   if (type.value === tp) return
@@ -250,10 +256,6 @@ async function submit(again = false) {
 }
 
 async function onDelete() {
-  if (!confirmingDelete.value) {
-    confirmingDelete.value = true
-    return
-  }
   busy.value = true
   error.value = ''
   try {
@@ -268,29 +270,32 @@ async function onDelete() {
 </script>
 
 <template>
-  <dialog ref="dialog" class="sj-dialog txn-dialog" aria-labelledby="txn-dialog-title" @close="emit('close')">
+  <NModal
+    :show="open"
+    preset="card"
+    class="sj-modal"
+    style="width: min(880px, calc(100vw - 24px))"
+    :title="isEdit ? t('txn.editTitle') : t('txn.newTitle')"
+    :bordered="false"
+    :mask-closable="false"
+    :auto-focus="false"
+    :close-aria-label="t('common.close')"
+    @update:show="(v) => !v && emit('close')"
+  >
     <form class="body" @submit.prevent="submit(false)">
-      <div class="head">
-        <h2 id="txn-dialog-title">{{ isEdit ? t('txn.editTitle') : t('txn.newTitle') }}</h2>
-        <button type="button" class="sj-icon-btn" :aria-label="t('common.close')" @click="emit('close')">
-          <SjIcon name="close" />
-        </button>
-      </div>
-
       <div class="cols">
         <div class="col-left">
-          <div class="sj-segmented type-switch" role="group">
-            <button
-              v-for="tp in ['EXPENSE', 'INCOME']"
-              :key="tp"
-              type="button"
-              :aria-pressed="type === tp"
-              :class="tp.toLowerCase()"
-              @click="switchType(tp)"
-            >
-              {{ t(tp === 'EXPENSE' ? 'txn.expense' : 'txn.income') }}
-            </button>
-          </div>
+          <NTabs
+            type="segment"
+            class="type-switch"
+            :value="type"
+            :theme-overrides="typeTabColors"
+            :aria-label="t('txn.expense') + '/' + t('txn.income')"
+            @update:value="switchType"
+          >
+            <NTab name="EXPENSE">{{ t('txn.expense') }}</NTab>
+            <NTab name="INCOME">{{ t('txn.income') }}</NTab>
+          </NTabs>
 
           <label class="amount" :class="type.toLowerCase()">
             <span class="label">{{ t('txn.amount') }}</span>
@@ -318,7 +323,7 @@ async function onDelete() {
         <div class="col-right">
           <fieldset class="field">
             <legend class="label">{{ t('txn.category') }}</legend>
-            <p v-if="loadingCats" class="sj-muted small">{{ t('common.loading') }}</p>
+            <NSpin v-if="loadingCats" size="small" class="cats-loading" />
             <p v-else-if="!parents.length" class="sj-muted small">
               {{ t('txn.noCategories') }}
               <RouterLink :to="{ name: 'categories' }">{{ t('txn.manageCategories') }}</RouterLink>
@@ -338,65 +343,74 @@ async function onDelete() {
               </button>
             </div>
             <div v-if="children.length" class="subs" role="group" :aria-label="t('txn.subcategory')">
-              <button type="button" class="sub" :aria-pressed="childId === null" @click="childId = null">
+              <NTag round checkable :checked="childId === null" @update:checked="childId = null">
                 {{ t('txn.noSub') }}
-              </button>
-              <button
+              </NTag>
+              <NTag
                 v-for="c in children"
                 :key="c.id"
-                type="button"
-                class="sub"
-                :aria-pressed="childId === c.id"
-                @click="childId = c.id"
+                round
+                checkable
+                :checked="childId === c.id"
+                @update:checked="childId = c.id"
               >
                 {{ c.icon }} {{ name(c) }}
-              </button>
+              </NTag>
             </div>
           </fieldset>
 
           <div class="row">
             <label class="field date">
               <span class="label">{{ t('txn.date') }}</span>
-              <input v-model="date" type="date" class="sj-input" required min="2000-01-01" max="2099-12-31" />
+              <NDatePicker
+                v-model:formatted-value="date"
+                type="date"
+                value-format="yyyy-MM-dd"
+                :is-date-disabled="outOfRange"
+                :clearable="false"
+                :input-readonly="touch"
+                data-testid="date"
+              />
             </label>
             <label class="field note">
               <span class="label">{{ t('txn.note') }}</span>
-              <input v-model="note" class="sj-input" maxlength="200" :placeholder="t('txn.notePlaceholder')" />
+              <NInput v-model:value="note" :maxlength="200" :placeholder="t('txn.notePlaceholder')" clearable />
             </label>
           </div>
         </div>
       </div>
 
-      <p v-if="error" class="sj-error" role="alert">{{ error }}</p>
+      <NAlert v-if="error" type="error" :show-icon="false" role="alert">{{ error }}</NAlert>
 
       <div class="foot">
-        <button
+        <NPopconfirm
           v-if="isEdit"
-          type="button"
-          class="delete"
-          :class="{ confirming: confirmingDelete }"
-          :disabled="busy"
-          @click="onDelete"
+          :positive-text="t('common.delete')"
+          :negative-text="t('common.cancel')"
+          :positive-button-props="{ type: 'error' }"
+          @positive-click="onDelete"
         >
-          <SjIcon name="trash" :size="18" />
-          {{ confirmingDelete ? t('txn.deleteConfirm') : t('common.delete') }}
-        </button>
+          <template #trigger>
+            <NButton type="error" quaternary :disabled="busy">
+              <template #icon><Trash2 :size="18" /></template>
+              {{ t('common.delete') }}
+            </NButton>
+          </template>
+          {{ t('txn.deleteConfirm') }}
+        </NPopconfirm>
         <span class="spacer" />
-        <button v-if="!isEdit" type="button" class="sj-btn-ghost" :disabled="busy" @click="submit(true)">
+        <NButton v-if="!isEdit" secondary :disabled="busy" @click="submit(true)">
           {{ t('txn.saveAndNext') }}
-        </button>
-        <button type="submit" class="sj-btn-primary" :disabled="busy">
-          {{ busy ? t('common.saving') : t('common.save') }}
-        </button>
+        </NButton>
+        <NButton type="primary" attr-type="submit" :loading="busy" :disabled="busy">
+          {{ t('common.save') }}
+        </NButton>
       </div>
     </form>
-  </dialog>
+  </NModal>
 </template>
 
-<style scoped>
-.txn-dialog {
-  width: min(880px, calc(100% - 24px));
-}
+<style lang="less" scoped>
 .cols {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
@@ -410,7 +424,7 @@ async function onDelete() {
   gap: var(--sj-space-4);
   min-width: 0;
 }
-@media (max-width: 760px) {
+@media @screen-dialog {
   .cols {
     grid-template-columns: 1fr;
   }
@@ -419,30 +433,13 @@ async function onDelete() {
   display: flex;
   flex-direction: column;
   gap: var(--sj-space-4);
-  padding: var(--sj-space-5);
-}
-.head {
-  display: flex;
-  align-items: center;
-  gap: var(--sj-space-3);
-}
-.head h2 {
-  flex: 1;
-  margin: 0;
-  font-size: var(--sj-fs-lg);
-  font-weight: var(--sj-fw-bold);
 }
 .type-switch {
   align-self: flex-start;
-}
-.type-switch button {
-  padding: 6px var(--sj-space-5);
-}
-.type-switch button.expense[aria-pressed='true'] {
-  color: var(--sj-expense);
-}
-.type-switch button.income[aria-pressed='true'] {
-  color: var(--sj-income);
+  width: auto;
+  :deep(.n-tabs-tab) {
+    padding: 6px var(--sj-space-5);
+  }
 }
 .label {
   padding: 0;
@@ -458,9 +455,9 @@ async function onDelete() {
   border: 2px solid var(--sj-ink);
   border-radius: var(--sj-radius-md);
   background: var(--sj-bg);
-}
-.amount:focus-within {
-  box-shadow: var(--sj-shadow-sticker);
+  &:focus-within {
+    box-shadow: var(--sj-shadow-sticker);
+  }
 }
 .amount-row {
   display: flex;
@@ -528,10 +525,10 @@ async function onDelete() {
   border-radius: 14px;
   background: color-mix(in srgb, var(--c) 12%, var(--sj-card));
   cursor: pointer;
-}
-.cat .icon {
-  font-size: 22px;
-  line-height: 1.2;
+  .icon {
+    font-size: 22px;
+    line-height: 1.2;
+  }
 }
 .cat-name {
   max-width: 100%;
@@ -550,27 +547,26 @@ async function onDelete() {
   flex-wrap: wrap;
   gap: var(--sj-space-2);
 }
-.sub {
-  min-height: 32px;
+/* 二级分类：Naive 的可选标签，未选中时加一圈细边 */
+.subs :deep(.n-tag) {
+  height: 32px;
   padding: 0 var(--sj-space-3);
-  border: 1.5px solid var(--sj-divider);
-  border-radius: var(--sj-radius-pill);
-  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--sj-divider);
   font-size: var(--sj-fs-sm);
-  cursor: pointer;
+  &.n-tag--checked {
+    box-shadow: inset 0 0 0 1.5px var(--sj-primary);
+    font-weight: var(--sj-fw-medium);
+  }
 }
-.sub[aria-pressed='true'] {
-  border-color: var(--sj-primary);
-  background: var(--sj-soft);
-  color: var(--sj-soft-text);
-  font-weight: var(--sj-fw-medium);
+.cats-loading {
+  align-self: flex-start;
 }
 .row {
   display: grid;
-  grid-template-columns: 160px 1fr;
+  grid-template-columns: 180px 1fr;
   gap: var(--sj-space-3);
 }
-@media (max-width: 480px) {
+@media @screen-xs {
   .row {
     grid-template-columns: 1fr;
   }
@@ -583,22 +579,5 @@ async function onDelete() {
 }
 .spacer {
   flex: 1;
-}
-.delete {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sj-space-1);
-  min-height: 36px;
-  padding: 0 var(--sj-space-3);
-  border: none;
-  border-radius: var(--sj-radius-pill);
-  background: transparent;
-  color: var(--sj-danger);
-  font-size: var(--sj-fs-sm);
-  cursor: pointer;
-}
-.delete.confirming {
-  background: var(--sj-danger);
-  color: #fff;
 }
 </style>

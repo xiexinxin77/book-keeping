@@ -1,8 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ApiError, ErrorCodes } from '@sugarjar/shared'
-import { api } from '@/api/http'
+import { ApiError, ErrorCodes, api } from '@/api/http'
 
 const { t } = useI18n()
 const data = ref(null)
@@ -47,7 +46,7 @@ onMounted(async () => {
   <el-skeleton v-else :rows="4" animated />
 </template>
 
-<style scoped>
+<style lang="less" scoped>
 .models {
   margin-top: 16px;
 }

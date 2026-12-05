@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#5847E8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Naive UI 的样式插在这里，排在我们自己的样式前面，组件里的覆盖样式才能生效 -->
+    <meta name="naive-ui-style" />
+    <meta name="vueuc-style" />
     <title>糖罐记账 SugarJar</title>
     <script>
       // 在页面渲染前应用上次选的皮肤和深浅色，避免先闪一下默认的葡萄汽水（完整逻辑在 src/stores/prefs.js）

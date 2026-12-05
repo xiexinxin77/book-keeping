@@ -20,7 +20,7 @@ spring:
       max-request-size: 30MB
 
 server:
-  port: ${SERVER_PORT:8080}
+  port: ${SERVER_PORT:8083}
 
 logging:
   # Java 8 的默认编码跟随系统，终端不是 UTF-8 时中文日志（包括验证码提示）会变成问号，这里固定为 UTF-8

@@ -6,7 +6,7 @@ import { usePrefsStore } from './prefs'
 import { useLedgerStore } from './ledger'
 
 export const useAuthStore = defineStore('auth', () => {
-  /** @type {import('vue').Ref<import('@sugarjar/shared/src/types/api').UserProfile | null>} */
+  /** @type {import('vue').Ref<import('@/api/types').UserProfile | null>} */
   const user = ref(null)
   const isLoggedIn = computed(() => !!tokens.value)
 

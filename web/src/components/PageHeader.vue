@@ -1,22 +1,16 @@
 <script setup>
-import { useI18n } from 'vue-i18n'
-import SjIcon from './SjIcon.vue'
-
+/** 页面标题行（导航在全局的 AppHeader / TabBar 里，这里不再放返回按钮） */
 defineProps({ title: { type: String, required: true } })
-const { t } = useI18n()
 </script>
 
 <template>
   <header class="page-header">
-    <RouterLink class="icon-btn" :to="{ name: 'home' }" :aria-label="t('nav.back')">
-      <SjIcon name="back" />
-    </RouterLink>
     <h1>{{ title }}</h1>
     <div class="actions"><slot /></div>
   </header>
 </template>
 
-<style scoped>
+<style lang="less" scoped>
 .page-header {
   display: flex;
   align-items: center;
@@ -32,17 +26,5 @@ h1 {
 .actions {
   display: flex;
   gap: var(--sj-space-2);
-}
-.icon-btn {
-  width: 44px;
-  height: 44px;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 14px;
-  background: var(--sj-card);
-  color: var(--sj-ink);
-  box-shadow: var(--sj-shadow-card);
 }
 </style>

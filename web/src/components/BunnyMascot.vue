@@ -63,7 +63,7 @@ const sleepy = computed(() => props.mood === 'happy' && prefs.resolvedMode === '
   </svg>
 </template>
 
-<style scoped>
+<style lang="less" scoped>
 .bunny {
   flex: none;
   display: block;

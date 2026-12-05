@@ -1,0 +1,26 @@
+// 编译期的 Less 变量和 mixin：每个 .vue 的 <style lang="less"> 和 base.less 都会自动引入（见 vite.config.js），不用手动 @import。
+// 注意：颜色、圆角、字体等换肤相关的值不要写在这里，继续用 tokens.less 的 --sj-* CSS 变量，
+// 因为 Less 变量在编译时就定死了，运行时切换皮肤只能靠 CSS 变量。
+
+// ---------- 断点（用法：@media @screen-md { ... }）----------
+@screen-xs: ~'(max-width: 480px)'; // 小屏手机
+@screen-sm: ~'(max-width: 560px)';
+@screen-md: ~'(max-width: 720px)'; // 手机布局：顶部导航收起，显示底部 Tab
+@screen-dialog: ~'(max-width: 760px)'; // 记一笔弹窗从两栏变单栏
+@screen-lg: ~'(max-width: 820px)'; // 首页 / 账单页从两栏变单栏
+@reduced-motion: ~'(prefers-reduced-motion: reduce)';
+
+// ---------- mixin ----------
+
+// 禁用态：变淡 + 禁止光标
+.sj-disabled(@opacity: 0.55) {
+  opacity: @opacity;
+  cursor: not-allowed;
+}
+
+// 去掉按钮默认样式
+.sj-reset-button() {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}

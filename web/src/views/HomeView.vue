@@ -1,6 +1,5 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
@@ -10,18 +9,17 @@ import { useErrorText } from '@/composables/useErrorText'
 import { useToast } from '@/composables/useToast'
 import { shiftMonth, toDateStr, toMonthStr } from '@/composables/useDates'
 import { useFormat } from '@/composables/useFormat'
-import PrefsBar from '@/components/PrefsBar.vue'
 import DonutChart from '@/components/DonutChart.vue'
-import SjIcon from '@/components/SjIcon.vue'
+import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { NAlert, NButton, NEmpty, NSelect, NSkeleton, NTag } from 'naive-ui'
 import TransactionDialog from '@/components/TransactionDialog.vue'
 import DayGroupList from '@/components/DayGroupList.vue'
 import AddButton from '@/components/AddButton.vue'
 import BunnyMascot from '@/components/BunnyMascot.vue'
-import { findTheme } from '@sugarjar/shared'
+import { findTheme } from '@/theme'
 
 const { t } = useI18n()
 const { money, monthLabel, catName, parentName } = useFormat()
-const router = useRouter()
 const auth = useAuthStore()
 const ledgerStore = useLedgerStore()
 const prefs = usePrefsStore()
@@ -30,7 +28,7 @@ const toast = useToast()
 
 const thisMonth = toMonthStr()
 const month = ref(thisMonth)
-/** @type {import('vue').Ref<import('@sugarjar/shared/src/types/api').MonthTransactions | null>} */
+/** @type {import('vue').Ref<import('@/api/types').MonthTransactions | null>} */
 const data = ref(null)
 const loading = ref(true)
 const error = ref('')
@@ -101,9 +99,13 @@ async function goMonth(delta) {
   }
 }
 
-async function switchLedger(e) {
+const ledgerOptions = computed(() =>
+  ledgerStore.ledgers.map((l) => ({ value: l.id, label: `${l.name} · ${t(`ledgerType.${l.type}`)}` })),
+)
+
+async function switchLedger(id) {
   try {
-    await ledgerStore.switchTo(Number(e.target.value))
+    await ledgerStore.switchTo(id)
     await loadMonth()
   } catch (err) {
     error.value = errorText(err)
@@ -138,11 +140,6 @@ async function onDeleted() {
   await loadMonth().catch((e) => (error.value = errorText(e)))
 }
 
-async function logout() {
-  await auth.logout()
-  router.replace({ name: 'login' })
-}
-
 const ok = (s) => !!s && s.startsWith('ok')
 
 /** 当前皮肤有吉祥物（草莓牛奶的小兔子）时，在概览卡上显示，结余为负就换成担心的表情 */
@@ -154,56 +151,45 @@ onMounted(load)
 
 <template>
   <div class="page">
-    <header class="bar">
-      <div class="brand">
-        <img src="/favicon.svg" alt="" />
-        <strong>{{ t('app.name') }}</strong>
-        <select
-          v-if="ledgerStore.ledgers.length > 1"
-          class="ledger-select"
-          :aria-label="t('home.ledger')"
-          :value="ledgerId"
-          @change="switchLedger"
-        >
-          <option v-for="l in ledgerStore.ledgers" :key="l.id" :value="l.id">
-            {{ l.name }} · {{ t(`ledgerType.${l.type}`) }}
-          </option>
-        </select>
-        <span v-else-if="ledgerStore.current" class="sj-chip">{{ ledgerStore.current.name }}</span>
-      </div>
-      <div class="actions">
-        <RouterLink class="nav-link" :to="{ name: 'bills' }"><SjIcon name="list" :size="18" />{{ t('nav.bills') }}</RouterLink>
-        <RouterLink class="nav-link" :to="{ name: 'categories' }"><SjIcon name="grid" :size="18" />{{ t('nav.categories') }}</RouterLink>
-        <RouterLink class="nav-link" :to="{ name: 'profile' }"><SjIcon name="user" :size="18" />{{ t('nav.profile') }}</RouterLink>
-        <PrefsBar />
-        <button class="sj-btn-ghost" type="button" @click="logout">{{ t('common.logout') }}</button>
-      </div>
-    </header>
 
-    <p v-if="error" class="sj-error banner" role="alert">
-      {{ error }} <button class="sj-btn-ghost" type="button" @click="load">{{ t('common.retry') }}</button>
-    </p>
+    <NAlert v-if="error" type="error" class="banner" role="alert">
+      {{ error }}
+      <NButton size="small" secondary class="retry" @click="load">{{ t('common.retry') }}</NButton>
+    </NAlert>
 
     <main class="grid">
       <!-- 本月概览 -->
       <section class="sj-card sj-hero summary">
         <div class="month-nav">
-          <button class="sj-icon-btn" type="button" :aria-label="t('home.prevMonth')" @click="goMonth(-1)">
-            <SjIcon name="back" />
-          </button>
+          <NButton quaternary circle :aria-label="t('home.prevMonth')" @click="goMonth(-1)">
+            <template #icon><ChevronLeft :size="20" /></template>
+          </NButton>
           <h1 class="num">{{ monthTitle }}</h1>
-          <button
-            class="sj-icon-btn"
-            type="button"
+          <NButton
+            quaternary
+            circle
             :aria-label="t('home.nextMonth')"
             :disabled="month >= thisMonth"
             @click="goMonth(1)"
           >
-            <SjIcon name="chevron" />
-          </button>
-          <button v-if="month !== thisMonth" class="sj-chip back-now" type="button" @click="goMonth(0)">
+            <template #icon><ChevronRight :size="20" /></template>
+          </NButton>
+          <NButton v-if="month !== thisMonth" size="tiny" secondary class="back-now" @click="goMonth(0)">
             {{ t('home.thisMonth') }}
-          </button>
+          </NButton>
+          <NSelect
+            v-if="ledgerStore.ledgers.length > 1"
+            class="ledger-select"
+            size="small"
+            :aria-label="t('home.ledger')"
+            :value="ledgerId"
+            :options="ledgerOptions"
+            :consistent-menu-width="false"
+            @update:value="switchLedger"
+          />
+          <NTag v-else-if="ledgerStore.current" round :bordered="false" class="ledger-chip">
+            {{ ledgerStore.current.name }}
+          </NTag>
         </div>
 
         <div class="totals">
@@ -240,18 +226,23 @@ onMounted(load)
           <span v-if="data?.count" class="list-meta">
             <span class="sj-muted small">{{ t('home.count', { n: data.count }) }}</span>
             <RouterLink class="view-all small" :to="{ name: 'bills', query: { month } }">
-              {{ t('home.viewAll') }}<SjIcon name="chevron" :size="16" />
+              {{ t('home.viewAll') }}<ChevronRight :size="16" />
             </RouterLink>
           </span>
         </div>
 
-        <p v-if="loading || (!data && !error)" class="sj-muted">{{ t('common.loading') }}</p>
-        <div v-else-if="data && !data.days.length" class="empty">
-          <BunnyMascot v-if="hasBunny" class="empty-mascot" :size="96" />
-          <div v-else class="empty-icon" aria-hidden="true">🫙</div>
-          <p>{{ t('home.empty') }}</p>
-          <p class="sj-muted small">{{ t('home.emptyHint') }}</p>
+        <div v-if="loading || (!data && !error)" class="skeleton" :aria-label="t('common.loading')">
+          <NSkeleton text :repeat="4" />
         </div>
+        <NEmpty v-else-if="data && !data.days.length" class="empty" :description="t('home.empty')">
+          <template #icon>
+            <BunnyMascot v-if="hasBunny" :size="96" />
+            <span v-else class="empty-icon" aria-hidden="true">🫙</span>
+          </template>
+          <template #extra>
+            <span class="sj-muted small">{{ t('home.emptyHint') }}</span>
+          </template>
+        </NEmpty>
 
         <DayGroupList :days="data?.days ?? []" :readonly="readonly" @edit="openEdit" />
       </section>
@@ -260,7 +251,7 @@ onMounted(load)
       <section class="sj-card chart">
         <h2>{{ t('home.chartTitle') }}</h2>
         <DonutChart v-if="breakdown.length" :data="breakdown" :center-label="money(data.expense)" />
-        <p v-else class="sj-muted small">{{ t('home.chartEmpty') }}</p>
+        <NEmpty v-else size="small" :description="t('home.chartEmpty')" class="chart-empty" />
         <ul v-if="breakdown.length" class="legend">
           <li v-for="b in breakdown.slice(0, 6)" :key="b.id">
             <RouterLink :to="{ name: 'bills', query: { month, type: 'EXPENSE', categoryId: b.id } }">
@@ -273,9 +264,9 @@ onMounted(load)
     </main>
 
     <footer v-if="ping" class="status sj-muted">
-      <span><i class="dot ok" />{{ t('home.backend') }}</span>
-      <span><i class="dot" :class="{ ok: ok(ping.mysql) }" />MySQL</span>
-      <span><i class="dot" :class="{ ok: ok(ping.redis) }" />Redis</span>
+      <NTag size="small" round :bordered="false" type="success">{{ t('home.backend') }}</NTag>
+      <NTag size="small" round :bordered="false" :type="ok(ping.mysql) ? 'success' : 'error'">MySQL</NTag>
+      <NTag size="small" round :bordered="false" :type="ok(ping.redis) ? 'success' : 'error'">Redis</NTag>
     </footer>
 
     <TransactionDialog
@@ -287,50 +278,30 @@ onMounted(load)
       @saved="onSaved"
       @deleted="onDeleted"
     />
-    <div v-if="toast.message.value" class="sj-toast" role="status">{{ toast.message.value }}</div>
   </div>
 </template>
 
-<style scoped>
+<style lang="less" scoped>
 .page {
   max-width: 1080px;
   margin: 0 auto;
-  padding: var(--sj-space-4);
+  padding: var(--sj-space-2) var(--sj-space-4) var(--sj-space-4);
 }
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sj-space-3);
-  margin-bottom: var(--sj-space-5);
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: var(--sj-space-2);
-  font-size: var(--sj-fs-lg);
-}
-.brand img {
-  width: 36px;
-  height: 36px;
+.ledger-select,
+.ledger-chip {
+  margin-left: auto;
+  white-space: nowrap;
 }
 .ledger-select {
-  height: 32px;
-  padding: 0 var(--sj-space-2);
-  border: 1.5px solid var(--sj-divider);
-  border-radius: var(--sj-radius-pill);
-  background: var(--sj-card);
-  font-size: var(--sj-fs-sm);
-}
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sj-space-2);
+  width: auto;
+  min-width: 140px;
+  max-width: 50%;
 }
 .banner {
   margin: 0 0 var(--sj-space-4);
+  .retry {
+    margin-left: var(--sj-space-2);
+  }
 }
 .grid {
   display: grid;
@@ -348,7 +319,7 @@ onMounted(load)
 .list {
   grid-row: span 2;
 }
-@media (max-width: 820px) {
+@media @screen-lg {
   .grid {
     grid-template-columns: 1fr;
   }
@@ -361,6 +332,7 @@ onMounted(load)
 }
 h1 {
   margin: 0;
+  white-space: nowrap;
   font-size: var(--sj-fs-xl);
   min-width: 9ch;
   text-align: center;
@@ -375,13 +347,12 @@ h2 {
 .month-nav {
   grid-column: 1 / -1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sj-space-1);
 }
 .back-now {
   margin-left: var(--sj-space-2);
-  border: none;
-  cursor: pointer;
 }
 .totals {
   display: flex;
@@ -394,13 +365,13 @@ h2 {
   flex-direction: column;
   gap: 2px;
   font-size: var(--sj-fs-sm);
-}
-.total strong {
-  font-size: var(--sj-fs-lg);
-}
-.total.main strong {
-  font-size: var(--sj-fs-amount);
-  line-height: 1.1;
+  strong {
+    font-size: var(--sj-fs-lg);
+  }
+  &.main strong {
+    font-size: var(--sj-fs-amount);
+    line-height: 1.1;
+  }
 }
 .expense {
   color: var(--sj-expense);
@@ -420,13 +391,10 @@ h2 {
 .mascot {
   margin: -8px 0 -6px;
 }
-@media (max-width: 820px) {
+@media @screen-lg {
   .hero-side .add {
     flex: 1;
   }
-}
-.empty-mascot {
-  margin: 0 auto var(--sj-space-2);
 }
 .list-head {
   display: flex;
@@ -434,14 +402,21 @@ h2 {
   align-items: baseline;
 }
 .empty {
-  text-align: center;
   padding: var(--sj-space-6) 0;
-}
-.empty p {
-  margin: var(--sj-space-1) 0;
+  :deep(.n-empty__icon) {
+    width: auto;
+    height: auto;
+  }
 }
 .empty-icon {
   font-size: 44px;
+  line-height: 1;
+}
+.chart-empty {
+  padding: var(--sj-space-4) 0;
+}
+.skeleton {
+  padding: var(--sj-space-2) 0;
 }
 ul {
   list-style: none;
@@ -457,9 +432,9 @@ ul {
   color: inherit;
   font-size: var(--sj-fs-sm);
   text-decoration: none;
-}
-.legend a:hover {
-  background: var(--sj-soft);
+  &:hover {
+    background: var(--sj-soft);
+  }
 }
 .list-meta {
   display: inline-flex;
@@ -476,36 +451,7 @@ ul {
 .status {
   display: flex;
   justify-content: center;
-  gap: var(--sj-space-4);
+  gap: var(--sj-space-2);
   margin-top: var(--sj-space-6);
-  font-size: var(--sj-fs-xs);
-}
-.status span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--sj-danger);
-}
-.dot.ok {
-  background: var(--sj-income);
-}
-.nav-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 var(--sj-space-3);
-  border-radius: var(--sj-radius-pill);
-  background: var(--sj-card);
-  color: var(--sj-primary-text);
-  font-size: var(--sj-fs-sm);
-  font-weight: var(--sj-fw-medium);
-  text-decoration: none;
-  box-shadow: var(--sj-shadow-card);
 }
 </style>

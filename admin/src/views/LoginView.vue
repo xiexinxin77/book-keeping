@@ -3,8 +3,7 @@ import { onBeforeUnmount, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
-import { ApiError } from '@sugarjar/shared'
-import { api, tokenStore } from '@/api/http'
+import { ApiError, api, tokenStore } from '@/api/http'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -68,7 +67,7 @@ onBeforeUnmount(() => clearInterval(timer))
   </div>
 </template>
 
-<style scoped>
+<style lang="less" scoped>
 .wrap {
   min-height: 100vh;
   display: grid;

@@ -2,7 +2,7 @@
   <RouterView />
 </template>
 
-<style>
+<style lang="less">
 html,
 body {
   margin: 0;

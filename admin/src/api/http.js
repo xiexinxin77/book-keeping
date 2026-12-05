@@ -1,5 +1,24 @@
 import axios from 'axios'
-import { ApiError, ErrorCodes, createApi } from '@sugarjar/shared'
+
+/** 管理后台用到的错误码（完整列表见 web/src/api/types.js，与 server 的 ErrorCode.java 一致） */
+export const ErrorCodes = Object.freeze({
+  SUCCESS: 0,
+  FORBIDDEN: 403,
+})
+
+export class ApiError extends Error {
+  /**
+   * @param {number} code        后端错误码；-1 表示网络错误
+   * @param {string} message
+   * @param {number} [httpStatus]
+   */
+  constructor(code, message, httpStatus) {
+    super(message)
+    this.name = 'ApiError'
+    this.code = code
+    this.httpStatus = httpStatus
+  }
+}
 
 /** 管理后台用 sessionStorage 存令牌：关闭浏览器标签即退出；不做自动刷新，过期重新登录 */
 const KEY = 'sugarjar.admin.accessToken'
@@ -46,4 +65,16 @@ const http = {
   delete: (url) => request({ method: 'DELETE', url }),
 }
 
-export const api = createApi(http)
+/** 管理后台用到的接口；每个方法返回后端 ApiResult 里的 data */
+export const api = {
+  auth: {
+    /** @returns {Promise<{ resendAfter: number }>} */
+    sendSmsCode: (phone) => http.post('/api/auth/sms-code', { phone }),
+    /** @returns {Promise<{ accessToken: string, refreshToken: string }>} */
+    login: (phone, code) => http.post('/api/auth/login', { phone, code }),
+  },
+  admin: {
+    /** @returns {Promise<{ userCount: number, ledgerCount: number, recognitionPrimary?: Record<string, string>, recognitionFallback?: Record<string, string> }>} */
+    overview: () => http.get('/admin/overview'),
+  },
+}

@@ -1,9 +1,9 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { findTheme } from '@sugarjar/shared'
+import { findTheme } from '@/theme'
 import { usePrefsStore } from '@/stores/prefs'
-import SjIcon from './SjIcon.vue'
+import { Plus } from 'lucide-vue-next'
 
 /** 「记一笔」贴纸大按钮。草莓牛奶皮肤下头顶长出一对兔耳朵。 */
 defineProps({
@@ -35,21 +35,22 @@ const bunny = computed(() => findTheme(prefs.theme).mascot === 'bunny')
         <ellipse cx="44" cy="21" rx="3.2" ry="10" class="inner" />
       </g>
     </svg>
-    <SjIcon name="plus" :size="iconSize" />{{ t('txn.add') }}
+    <Plus :size="iconSize" />{{ t('txn.add') }}
   </button>
 </template>
 
-<style scoped>
+<style lang="less" scoped>
 .sj-add {
   position: relative;
-}
-.sj-add.eared {
-  margin-top: 22px;
+  &.eared {
+    margin-top: 22px;
+  }
 }
 .ears {
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 2.5px); /* 落在描边外沿，看起来像耳朵插在按钮后面 */
+  bottom: calc(100% + 2.5px);
+  /* 落在描边外沿，看起来像耳朵插在按钮后面 */
   transform: translateX(-50%);
   overflow: hidden;
   pointer-events: none;
@@ -73,7 +74,7 @@ const bunny = computed(() => findTheme(prefs.theme).mascot === 'bunny')
     transform: translateX(-50%) rotate(5deg);
   }
 }
-@media (prefers-reduced-motion: reduce) {
+@media @reduced-motion {
   .sj-add:hover:not(:disabled) .ears {
     animation: none;
   }

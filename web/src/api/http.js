@@ -1,5 +1,6 @@
 import axios from 'axios'
-import { ApiError, ErrorCodes, createApi } from '@sugarjar/shared'
+import { ApiError, createApi } from './client'
+import { ErrorCodes } from './types'
 import { saveTokens, tokens } from './tokens'
 
 const BASE = import.meta.env.VITE_API_BASE ?? ''
@@ -56,7 +57,7 @@ async function request(config, retried = false) {
   }
 }
 
-/** @type {import('@sugarjar/shared/src/api/client').HttpClient} */
+/** @type {import('./client').HttpClient} */
 const http = {
   get: (url, params) => request({ method: 'GET', url, params }),
   post: (url, body) => request({ method: 'POST', url, data: body }),

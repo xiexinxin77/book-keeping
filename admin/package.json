@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.2",
-    "@sugarjar/shared": "*",
     "axios": "^1.13.2",
     "element-plus": "^2.11.8",
     "pinia": "^3.0.4",
@@ -20,6 +19,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.2",
+    "less": "^4.9.1",
     "vite": "^7.2.4"
   }
 }

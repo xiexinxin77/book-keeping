@@ -1,5 +1,5 @@
 import { useI18n } from 'vue-i18n'
-import { ApiError } from '@sugarjar/shared'
+import { ApiError } from '@/api/client'
 
 /** 把接口错误转成当前语言的提示：优先按错误码翻译，没有翻译就用后端返回的 message */
 export function useErrorText() {

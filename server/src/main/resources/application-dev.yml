@@ -2,9 +2,9 @@
 # 库、账号、表和初始数据用 deploy/sql/ 下的脚本手动创建；端口或密码不同时用环境变量覆盖（DB_PORT、DB_PASSWORD、REDIS_PASSWORD 等）
 spring:
   datasource:
-    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:sugarjar}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-    username: ${DB_USER:sugarjar}
-    password: ${DB_PASSWORD:sugarjar}
+    url: jdbc:mysql://${DB_HOST:61.111.253.219}:${DB_PORT:13306}/${DB_NAME:sugarjar}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:5277}
   # Spring Boot 2.x 的 Redis 配置在 spring.redis 下（Boot 3 才改成 spring.data.redis）
   redis:
     host: ${REDIS_HOST:localhost}

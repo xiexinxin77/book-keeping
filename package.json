@@ -1,21 +1,17 @@
 {
   "name": "sugarjar",
   "private": true,
-  "description": "SugarJar 情侣共同记账 · 前端单仓库（web、admin、packages/shared）。iOS 端 app/ 单独安装依赖。",
-  "workspaces": [
-    "packages/*",
-    "web",
-    "admin"
-  ],
+  "description": "SugarJar 情侣共同记账 · 根目录只放跨端的便捷脚本和格式化工具。web/、admin/ 各自安装依赖。",
   "engines": {
     "node": ">=20.19.0"
   },
   "scripts": {
-    "dev:web": "npm run dev -w @sugarjar/web",
-    "dev:admin": "npm run dev -w @sugarjar/admin",
-    "build": "npm run build -w @sugarjar/web && npm run build -w @sugarjar/admin",
-    "test:shared": "node --test packages/shared/test/amountExpr.test.mjs",
-    "format": "prettier --write \"{web,admin,app,packages}/**/*.{js,vue,css,json}\" --ignore-path .prettierignore"
+    "install:all": "npm install && npm install --prefix web && npm install --prefix admin",
+    "dev:web": "npm run dev --prefix web",
+    "dev:admin": "npm run dev --prefix admin",
+    "build": "npm run build --prefix web && npm run build --prefix admin",
+    "test:web": "npm test --prefix web",
+    "format": "prettier --write \"{web,admin}/**/*.{js,vue,css,less,json}\" --ignore-path .prettierignore"
   },
   "devDependencies": {
     "prettier": "^3.6.2"

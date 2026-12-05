@@ -8,7 +8,8 @@ import { useErrorText } from '@/composables/useErrorText'
 import PrefsBar from '@/components/PrefsBar.vue'
 import BunnyMascot from '@/components/BunnyMascot.vue'
 import { usePrefsStore } from '@/stores/prefs'
-import { findTheme } from '@sugarjar/shared'
+import { findTheme } from '@/theme'
+import { NAlert, NButton, NInput } from 'naive-ui'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -25,6 +26,8 @@ const error = ref('')
 const info = ref('')
 let timer
 
+/** 手机号、验证码只能输入数字 */
+const onlyDigits = (v) => /^\d*$/.test(v)
 const phoneValid = computed(() => /^1\d{10}$/.test(phone.value))
 const codeValid = computed(() => /^\d{6}$/.test(code.value))
 
@@ -96,13 +99,13 @@ const hasBunny = computed(() => findTheme(prefs.theme).mascot === 'bunny')
 
       <label class="field">
         <span>{{ t('login.phone') }}</span>
-        <input
-          v-model.trim="phone"
-          class="sj-input num"
-          type="tel"
-          inputmode="numeric"
-          maxlength="11"
-          autocomplete="tel"
+        <NInput
+          v-model:value="phone"
+          class="num"
+          size="large"
+          :maxlength="11"
+          :allow-input="onlyDigits"
+          :input-props="{ type: 'tel', inputmode: 'numeric', autocomplete: 'tel' }"
           :placeholder="t('login.phonePlaceholder')"
         />
       </label>
@@ -110,31 +113,38 @@ const hasBunny = computed(() => findTheme(prefs.theme).mascot === 'bunny')
       <label class="field">
         <span>{{ t('login.code') }}</span>
         <div class="code-row">
-          <input
-            v-model.trim="code"
-            class="sj-input num"
-            type="text"
-            inputmode="numeric"
-            maxlength="6"
-            autocomplete="one-time-code"
+          <NInput
+            v-model:value="code"
+            class="num"
+            size="large"
+            :maxlength="6"
+            :allow-input="onlyDigits"
+            :input-props="{ inputmode: 'numeric', autocomplete: 'one-time-code' }"
             :placeholder="t('login.codePlaceholder')"
           />
-          <button type="button" class="sj-btn-ghost code-btn" :disabled="sending || countdown > 0" @click="sendCode">
+          <NButton
+            size="large"
+            secondary
+            class="code-btn"
+            :loading="sending"
+            :disabled="sending || countdown > 0"
+            @click="sendCode"
+          >
             {{ countdown > 0 ? t('login.resendIn', { s: countdown }) : t('login.getCode') }}
-          </button>
+          </NButton>
         </div>
       </label>
 
-      <p v-if="error" class="sj-error" role="alert">{{ error }}</p>
-      <p v-else-if="info" class="ok">{{ info }}</p>
+      <NAlert v-if="error" type="error" :show-icon="false" role="alert">{{ error }}</NAlert>
+      <NAlert v-else-if="info" type="success" :show-icon="false">{{ info }}</NAlert>
 
       <button type="submit" class="sj-btn-sticker submit" :disabled="submitting">{{ t('login.submit') }}</button>
-      <p class="dev-hint">{{ t('login.devHint') }}</p>
+      <NAlert type="info" :show-icon="false" class="dev-hint">{{ t('login.devHint') }}</NAlert>
     </form>
   </main>
 </template>
 
-<style scoped>
+<style lang="less" scoped>
 .login {
   min-height: 100vh;
   max-width: 420px;
@@ -155,11 +165,11 @@ const hasBunny = computed(() => findTheme(prefs.theme).mascot === 'bunny')
 .logo {
   width: 72px;
   height: 72px;
-}
-.logo.bunny {
-  width: 96px;
-  height: 96px;
-  margin: 0 auto;
+  &.bunny {
+    width: 96px;
+    height: 96px;
+    margin: 0 auto;
+  }
 }
 .hero h1 {
   margin: var(--sj-space-2) 0 0;
@@ -173,10 +183,10 @@ const hasBunny = computed(() => findTheme(prefs.theme).mascot === 'bunny')
   display: flex;
   flex-direction: column;
   gap: var(--sj-space-4);
-}
-.form h2 {
-  margin: 0;
-  font-size: var(--sj-fs-lg);
+  h2 {
+    margin: 0;
+    font-size: var(--sj-fs-lg);
+  }
 }
 .sub {
   margin: calc(-1 * var(--sj-space-3)) 0 0;
@@ -196,30 +206,13 @@ const hasBunny = computed(() => findTheme(prefs.theme).mascot === 'bunny')
 .code-btn {
   flex-shrink: 0;
   min-width: 112px;
-  height: 48px;
-  color: var(--sj-primary-text);
-  font-weight: var(--sj-fw-medium);
-}
-.code-btn:disabled {
-  color: var(--sj-muted);
-  cursor: not-allowed;
 }
 .submit {
   width: 100%;
   margin-top: var(--sj-space-2);
   font-size: var(--sj-fs-md);
 }
-.ok {
-  margin: 0;
-  color: var(--sj-income);
-  font-size: var(--sj-fs-sm);
-}
 .dev-hint {
-  margin: 0;
-  padding: var(--sj-space-2) var(--sj-space-3);
-  border-radius: var(--sj-radius-sm);
-  background: var(--sj-soft);
-  color: var(--sj-soft-text);
   font-size: var(--sj-fs-xs);
 }
 </style>

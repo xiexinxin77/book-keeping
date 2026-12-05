@@ -1,7 +1,6 @@
 # 依赖与构建产物
 node_modules/
 dist/
-unpackage/
 .vite/
 *.tsbuildinfo
 server/target/

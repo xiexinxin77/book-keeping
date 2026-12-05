@@ -1,10 +1,10 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
-import SjIcon from './SjIcon.vue'
+import { Delete } from 'lucide-vue-next'
 
 /**
  * 记账数字键盘（排期 C5）：数字、小数点、加减、退格、清空、等号。
- * 只负责发出按键，算式规则在 @sugarjar/shared 的 pressAmountKey / evalAmountExpr。
+ * 只负责发出按键，算式规则在 @/utils/amountExpr 的 pressAmountKey / evalAmountExpr。
  * 按键用 mousedown.prevent，点键盘时焦点留在金额输入框里，电脑键盘可以接着打字。
  */
 const emit = defineEmits(['key', 'equals'])
@@ -54,14 +54,14 @@ function press(k) {
         @mousedown.prevent
         @click="press(k)"
       >
-        <SjIcon v-if="k === 'back'" name="backspace" :size="22" />
+        <Delete v-if="k === 'back'" :size="22" />
         <template v-else>{{ label(k) }}</template>
       </button>
     </template>
   </div>
 </template>
 
-<style scoped>
+<style lang="less" scoped>
 .keypad {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -84,32 +84,32 @@ function press(k) {
   transition:
     transform 0.06s ease,
     background-color 0.12s ease;
-}
-.key:hover {
-  background: var(--sj-bg);
-}
-.key:active {
-  transform: translateY(1px) scale(0.97);
-}
-.key.op {
-  background: var(--sj-soft);
-  border-color: transparent;
-  color: var(--sj-soft-text);
-  font-size: 24px;
-}
-.key.fn {
-  color: var(--sj-muted);
-}
-/* 等号：强调色贴纸小按钮，和「记一笔」同一套视觉 */
-.key.eq {
-  border: var(--sj-sticker-border);
-  background: var(--sj-accent);
-  color: var(--sj-on-accent);
-  box-shadow: 2px 2px 0 var(--sj-ink);
-  font-size: 24px;
-}
-.key.eq:active {
-  transform: translate(2px, 2px);
-  box-shadow: none;
+  &:hover {
+    background: var(--sj-bg);
+  }
+  &:active {
+    transform: translateY(1px) scale(0.97);
+  }
+  &.op {
+    background: var(--sj-soft);
+    border-color: transparent;
+    color: var(--sj-soft-text);
+    font-size: 24px;
+  }
+  &.fn {
+    color: var(--sj-muted);
+  }
+  /* 等号：强调色贴纸小按钮，和「记一笔」同一套视觉 */
+  &.eq {
+    border: var(--sj-sticker-border);
+    background: var(--sj-accent);
+    color: var(--sj-on-accent);
+    box-shadow: 2px 2px 0 var(--sj-ink);
+    font-size: 24px;
+    &:active {
+      transform: translate(2px, 2px);
+      box-shadow: none;
+    }
+  }
 }
 </style>

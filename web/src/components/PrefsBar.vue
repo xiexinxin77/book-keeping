@@ -1,55 +1,56 @@
 <script setup>
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { SUPPORTED_LANGUAGES } from '@sugarjar/shared'
+import { NButton, NPopover } from 'naive-ui'
+import { SUPPORTED_LANGUAGES } from '@/i18n'
 import { usePrefsStore } from '@/stores/prefs'
-import { useAuthStore } from '@/stores/auth'
-import { api } from '@/api/http'
+import AppearancePanel from './AppearancePanel.vue'
+import { ChevronDown, Globe } from 'lucide-vue-next'
 
+/** 没登录时（登录页）用的小按钮：地球图标 + 当前语言，点开是外观与语言面板 */
 const { t } = useI18n()
 const prefs = usePrefsStore()
-const auth = useAuthStore()
-const modes = ['light', 'dark', 'system']
-
-/** 本地立即生效；已登录则同步到服务器（失败不影响使用） */
-function sync() {
-  if (!auth.isLoggedIn) return
-  api.user.update({ language: prefs.language, colorMode: prefs.colorMode, theme: prefs.theme }).catch(() => {})
-}
-function setLanguage(v) {
-  prefs.language = v
-  sync()
-}
-function setMode(m) {
-  prefs.colorMode = m
-  sync()
-}
+const open = ref(false)
+const langLabel = () => SUPPORTED_LANGUAGES.find((l) => l.value === prefs.language)?.label
 </script>
 
 <template>
-  <div class="prefs">
-    <div class="sj-segmented" role="group" :aria-label="t('prefs.language')">
-      <button
-        v-for="l in SUPPORTED_LANGUAGES"
-        :key="l.value"
-        type="button"
-        :aria-pressed="prefs.language === l.value"
-        @click="setLanguage(l.value)"
+  <NPopover
+    v-model:show="open"
+    trigger="click"
+    placement="bottom-end"
+    :show-arrow="false"
+    style="width: min(320px, calc(100vw - 24px))"
+  >
+    <template #trigger>
+      <NButton
+        quaternary
+        class="trigger"
+        :class="{ active: open }"
+        :aria-label="t('nav.appearance')"
+        aria-haspopup="true"
+        :aria-expanded="open"
       >
-        {{ l.label }}
-      </button>
+        <template #icon><Globe :size="18" /></template>
+        {{ langLabel() }}
+        <ChevronDown class="caret" :size="16" />
+      </NButton>
+    </template>
+    <div role="dialog" :aria-label="t('nav.appearance')">
+      <AppearancePanel />
     </div>
-    <div class="sj-segmented" role="group" :aria-label="t('prefs.colorMode')">
-      <button v-for="m in modes" :key="m" type="button" :aria-pressed="prefs.colorMode === m" @click="setMode(m)">
-        {{ t(`prefs.${m}`) }}
-      </button>
-    </div>
-  </div>
+  </NPopover>
 </template>
 
-<style scoped>
-.prefs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sj-space-2);
+<style lang="less" scoped>
+.trigger {
+  color: var(--sj-muted);
+  &.active {
+    background: var(--sj-soft);
+    color: var(--sj-soft-text);
+  }
+}
+.caret {
+  margin-left: 4px;
 }
 </style>

@@ -1,12 +1,14 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import SjIcon from './SjIcon.vue'
+import { Trash2 } from 'lucide-vue-next'
+import { NAlert, NButton, NInput, NModal, NPopconfirm, NSelect } from 'naive-ui'
 
 /**
  * 新建 / 编辑分类弹窗。
  * 新建：category 为空，可选「放在」一级或某个一级分类下。
  * 编辑：默认分类只能换图标和颜色；自定义分类还能改名、删除。
+ * 弹窗、输入框、下拉、按钮用 Naive UI；图标和颜色格子保留手写。
  */
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -28,14 +30,12 @@ const ICONS = {
 }
 const COLORS = ['#FF8A5B', '#F2B705', '#E85A9B', '#5847E8', '#8E7CC3', '#3BA4E8', '#4DB6AC', '#0B7A5E', '#E5534B', '#C49A6C', '#6C8EBF', '#9E9BB0']
 
-const dialog = ref(null)
 const nameInput = ref(null)
 const name = ref('')
 const icon = ref('')
 const color = ref(COLORS[0])
 const parentId = ref(null)
 const localError = ref('')
-const confirmingDelete = ref(false)
 
 const isEdit = computed(() => !!props.category)
 const isSystem = computed(() => !!props.category?.system)
@@ -51,6 +51,12 @@ const title = computed(() => {
   if (isEdit.value) return t('categories.editTitle')
   return parentId.value ? t('categories.newChildTitle', { parent: parentName.value }) : t('categories.newTitle')
 })
+/** 「放在」下拉：一级，或某个一级分类下面（Naive 的下拉把 null 当成「没选」，所以「一级」用 0 表示） */
+const TOP = 0
+const parentOptions = computed(() => [
+  { value: TOP, label: t('categories.topLevel') },
+  ...props.parents.map((p) => ({ value: p.id, label: `${p.icon} ${displayName(p)}` })),
+])
 const canDelete = computed(() => isEdit.value && !isSystem.value && !props.category.children?.length)
 
 function displayName(c) {
@@ -59,7 +65,6 @@ function displayName(c) {
 
 function reset() {
   localError.value = ''
-  confirmingDelete.value = false
   if (props.category) {
     name.value = displayName(props.category)
     icon.value = props.category.icon
@@ -77,15 +82,10 @@ function reset() {
 watch(
   () => props.open,
   async (open) => {
-    if (!dialog.value) return
-    if (open) {
-      reset()
-      if (!dialog.value.open) dialog.value.showModal()
-      await nextTick()
-      if (!isSystem.value) nameInput.value?.focus()
-    } else if (dialog.value.open) {
-      dialog.value.close()
-    }
+    if (!open) return
+    reset()
+    await nextTick()
+    if (!isSystem.value) nameInput.value?.focus()
   },
 )
 
@@ -107,32 +107,34 @@ function submit() {
 }
 
 function onDelete() {
-  if (!confirmingDelete.value) {
-    confirmingDelete.value = true
-    return
-  }
   emit('delete')
 }
 </script>
 
 <template>
-  <dialog ref="dialog" class="sj-dialog" aria-labelledby="cat-dialog-title" @close="emit('close')">
-    <form class="body" @submit.prevent="submit">
-      <div class="head">
+  <NModal
+    :show="open"
+    preset="card"
+    class="sj-modal"
+    style="width: min(440px, calc(100vw - 32px))"
+    :bordered="false"
+    :auto-focus="false"
+    :close-aria-label="t('common.cancel')"
+    @update:show="(v) => !v && emit('close')"
+  >
+    <template #header>
+      <span class="head">
         <span class="preview" :style="{ '--c': color }" aria-hidden="true">{{ icon }}</span>
-        <h2 id="cat-dialog-title">{{ title }}</h2>
-        <button type="button" class="sj-icon-btn" :aria-label="t('common.cancel')" @click="emit('close')">
-          <SjIcon name="close" />
-        </button>
-      </div>
-
+        {{ title }}
+      </span>
+    </template>
+    <form class="body" @submit.prevent="submit">
       <label class="field">
         <span class="label">{{ t('categories.name') }}</span>
-        <input
+        <NInput
           ref="nameInput"
-          v-model="name"
-          class="sj-input"
-          maxlength="15"
+          v-model:value="name"
+          :maxlength="15"
           :placeholder="t('categories.namePlaceholder')"
           :disabled="isSystem"
         />
@@ -141,10 +143,7 @@ function onDelete() {
 
       <label v-if="!isEdit" class="field">
         <span class="label">{{ t('categories.parent') }}</span>
-        <select v-model="parentId" class="sj-input">
-          <option :value="null">{{ t('categories.topLevel') }}</option>
-          <option v-for="p in parents" :key="p.id" :value="p.id">{{ p.icon }} {{ displayName(p) }}</option>
-        </select>
+        <NSelect :value="parentId ?? TOP" :options="parentOptions" @update:value="(v) => (parentId = v || null)" />
       </label>
 
       <fieldset class="field">
@@ -181,48 +180,47 @@ function onDelete() {
         </div>
       </fieldset>
 
-      <p v-if="localError || error" class="sj-error" role="alert">{{ localError || error }}</p>
+      <NAlert v-if="localError || error" type="error" :show-icon="false" role="alert">
+        {{ localError || error }}
+      </NAlert>
 
       <div class="foot">
-        <button
+        <NPopconfirm
           v-if="canDelete"
-          type="button"
-          class="delete"
-          :class="{ confirming: confirmingDelete }"
-          :disabled="busy"
-          @click="onDelete"
+          :positive-text="t('common.delete')"
+          :negative-text="t('common.cancel')"
+          :positive-button-props="{ type: 'error' }"
+          @positive-click="onDelete"
         >
-          <SjIcon name="trash" :size="18" />
-          {{ confirmingDelete ? t('categories.deleteConfirm', { name: displayName(category) }) : t('categories.delete') }}
-        </button>
+          <template #trigger>
+            <NButton type="error" quaternary :disabled="busy">
+              <template #icon><Trash2 :size="18" /></template>
+              {{ t('categories.delete') }}
+            </NButton>
+          </template>
+          {{ t('categories.deleteConfirm', { name: displayName(category) }) }}
+        </NPopconfirm>
         <span class="spacer" />
-        <button type="button" class="sj-btn-ghost" @click="emit('close')">{{ t('common.cancel') }}</button>
-        <button type="submit" class="sj-btn-primary" :disabled="busy">
-          {{ busy ? t('common.saving') : t('common.save') }}
-        </button>
+        <NButton secondary @click="emit('close')">{{ t('common.cancel') }}</NButton>
+        <NButton type="primary" attr-type="submit" :loading="busy" :disabled="busy">
+          {{ t('common.save') }}
+        </NButton>
       </div>
       <small v-if="isEdit && !isSystem" class="sj-muted hint">{{ t('categories.deleteHint') }}</small>
     </form>
-  </dialog>
+  </NModal>
 </template>
 
-<style scoped>
+<style lang="less" scoped>
 .body {
   display: flex;
   flex-direction: column;
   gap: var(--sj-space-4);
-  padding: var(--sj-space-5);
 }
 .head {
   display: flex;
   align-items: center;
   gap: var(--sj-space-3);
-}
-.head h2 {
-  flex: 1;
-  margin: 0;
-  font-size: var(--sj-fs-lg);
-  font-weight: var(--sj-fw-bold);
 }
 .preview {
   width: 48px;
@@ -250,9 +248,6 @@ function onDelete() {
   font-weight: var(--sj-fw-medium);
   color: var(--sj-muted);
 }
-.sj-input:disabled {
-  opacity: 0.7;
-}
 .icons {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
@@ -265,10 +260,10 @@ function onDelete() {
   background: var(--sj-bg);
   font-size: 22px;
   cursor: pointer;
-}
-.icon-opt[aria-pressed='true'] {
-  border-color: var(--sj-ink);
-  background: color-mix(in srgb, var(--c) 22%, var(--sj-card));
+  &[aria-pressed='true'] {
+    border-color: var(--sj-ink);
+    background: color-mix(in srgb, var(--c) 22%, var(--sj-card));
+  }
 }
 .colors {
   display: flex;
@@ -282,9 +277,9 @@ function onDelete() {
   border-radius: 50%;
   box-shadow: 0 0 0 1.5px var(--sj-divider);
   cursor: pointer;
-}
-.color-opt[aria-pressed='true'] {
-  box-shadow: 0 0 0 2.5px var(--sj-ink);
+  &[aria-pressed='true'] {
+    box-shadow: 0 0 0 2.5px var(--sj-ink);
+  }
 }
 .foot {
   display: flex;
@@ -294,23 +289,6 @@ function onDelete() {
 }
 .spacer {
   flex: 1;
-}
-.delete {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sj-space-1);
-  min-height: 36px;
-  padding: 0 var(--sj-space-3);
-  border: none;
-  border-radius: var(--sj-radius-pill);
-  background: transparent;
-  color: var(--sj-danger);
-  font-size: var(--sj-fs-sm);
-  cursor: pointer;
-}
-.delete.confirming {
-  background: var(--sj-danger);
-  color: #fff;
 }
 .hint {
   font-size: var(--sj-fs-xs);

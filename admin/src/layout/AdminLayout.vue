@@ -34,7 +34,7 @@ function logout() {
   </el-container>
 </template>
 
-<style scoped>
+<style lang="less" scoped>
 .layout {
   min-height: 100vh;
 }
@@ -49,9 +49,9 @@ function logout() {
   height: 60px;
   padding: 0 20px;
   font-weight: 700;
-}
-.brand img {
-  width: 28px;
+  img {
+    width: 28px;
+  }
 }
 .header {
   display: flex;

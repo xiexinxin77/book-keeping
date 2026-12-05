@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
-import { findTheme, resolveColorMode } from '@sugarjar/shared'
+import { findTheme, resolveColorMode } from '@/theme'
 import { i18n } from '@/i18n'
 
 function read(key, fallback) {

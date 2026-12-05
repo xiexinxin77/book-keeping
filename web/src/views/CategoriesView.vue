@@ -6,7 +6,8 @@ import { useLedgerStore } from '@/stores/ledger'
 import { useErrorText } from '@/composables/useErrorText'
 import { useToast } from '@/composables/useToast'
 import PageHeader from '@/components/PageHeader.vue'
-import SjIcon from '@/components/SjIcon.vue'
+import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, Pencil, Plus } from 'lucide-vue-next'
+import { NAlert, NButton, NCollapseTransition, NEmpty, NSpin, NTab, NTabs, NTag } from 'naive-ui'
 import CategoryDialog from '@/components/CategoryDialog.vue'
 
 const { t, locale } = useI18n()
@@ -15,6 +16,12 @@ const errorText = useErrorText()
 const toast = useToast()
 
 const TYPES = ['EXPENSE', 'INCOME']
+/** 小标签配色：系统 = 页面底色，自定义 = 强调色（柠檬黄 / 草莓粉），已隐藏 = 浅主色 */
+const TAG = {
+  sys: { color: 'var(--sj-bg)', textColor: 'var(--sj-muted)' },
+  mine: { color: 'var(--sj-accent)', textColor: 'var(--sj-on-accent)' },
+  off: { color: 'var(--sj-soft)', textColor: 'var(--sj-soft-text)' },
+}
 const type = ref('EXPENSE')
 /** 两种类型的分类树都先加载，方便显示数量 */
 const trees = reactive({ EXPENSE: [], INCOME: [] })
@@ -113,7 +120,7 @@ async function toggleHidden(c) {
     await api.category.setHidden(ledgerId.value, c.id, hidden)
   } catch (e) {
     c.hidden = !hidden
-    toast.show(errorText(e))
+    toast.error(errorText(e))
   }
 }
 
@@ -131,7 +138,7 @@ async function move(siblings, index, delta, parentId = null) {
       siblings.map((s) => s.id),
     )
   } catch (e) {
-    toast.show(errorText(e))
+    toast.error(errorText(e))
     await reloadType()
   }
 }
@@ -142,33 +149,35 @@ onMounted(load)
 <template>
   <div class="page">
     <PageHeader :title="t('categories.title')">
-      <button
-        type="button"
+      <NButton
+        :type="sorting ? 'primary' : 'default'"
+        :secondary="!sorting"
         class="sort-btn"
         :aria-pressed="sorting"
         :disabled="loading || !!loadError"
         @click="sorting = !sorting"
       >
         {{ sorting ? t('categories.done') : t('categories.sort') }}
-      </button>
+      </NButton>
     </PageHeader>
 
-    <div class="tabs" role="tablist" :aria-label="t('categories.title')">
-      <button v-for="tp in TYPES" :key="tp" type="button" role="tab" :aria-selected="type === tp" @click="type = tp">
+    <NTabs v-model:value="type" type="segment" class="tabs" :aria-label="t('categories.title')">
+      <NTab v-for="tp in TYPES" :key="tp" :name="tp">
         {{ tp === 'EXPENSE' ? t('categories.expense') : t('categories.income') }}
         <span class="num count">{{ countOf(tp) }}</span>
-      </button>
-    </div>
+      </NTab>
+    </NTabs>
 
     <p class="sj-muted hint">{{ sorting ? t('categories.sortHint') : t('categories.hiddenHint') }}</p>
 
-    <p v-if="loading" class="sj-muted">{{ t('common.loading') }}</p>
-    <p v-else-if="loadError" class="sj-error">
-      {{ loadError }} <button class="sj-btn-ghost" type="button" @click="load">{{ t('common.retry') }}</button>
-    </p>
+    <div v-if="loading" class="loading"><NSpin size="small" :description="t('common.loading')" /></div>
+    <NAlert v-else-if="loadError" type="error" role="alert">
+      {{ loadError }}
+      <NButton size="small" secondary class="retry" @click="load">{{ t('common.retry') }}</NButton>
+    </NAlert>
 
     <template v-else>
-      <p v-if="!list.length" class="sj-muted">{{ t('categories.empty') }}</p>
+      <NEmpty v-if="!list.length" class="empty" :description="t('categories.empty')" />
 
       <ul v-else class="list" role="list">
         <li v-for="(c, i) in list" :key="c.id" class="group">
@@ -177,128 +186,149 @@ onMounted(load)
             <div class="text">
               <div class="title">
                 <span class="name">{{ name(c) }}</span>
-                <span class="tag" :class="c.system ? 'sys' : 'mine'">
+                <NTag size="small" :bordered="false" class="tag" :color="c.system ? TAG.sys : TAG.mine">
                   {{ c.system ? t('categories.system') : t('categories.custom') }}
-                </span>
-                <span v-if="c.hidden" class="tag off">{{ t('categories.hidden') }}</span>
+                </NTag>
+                <NTag v-if="c.hidden" size="small" :bordered="false" class="tag" :color="TAG.off">
+                  {{ t('categories.hidden') }}
+                </NTag>
               </div>
               <div v-if="subtitle(c)" class="sub">{{ subtitle(c) }}</div>
             </div>
 
             <div v-if="sorting" class="ops">
-              <button
-                type="button"
-                class="sj-icon-btn"
+              <NButton
+                quaternary
+                circle
+                class="op"
                 :disabled="i === 0"
                 :aria-label="`${t('categories.moveUp')} ${name(c)}`"
                 @click="move(list, i, -1)"
               >
-                <SjIcon name="arrowUp" />
-              </button>
-              <button
-                type="button"
-                class="sj-icon-btn"
+                <ArrowUp :size="20" />
+              </NButton>
+              <NButton
+                quaternary
+                circle
+                class="op"
                 :disabled="i === list.length - 1"
                 :aria-label="`${t('categories.moveDown')} ${name(c)}`"
                 @click="move(list, i, 1)"
               >
-                <SjIcon name="arrowDown" />
-              </button>
+                <ArrowDown :size="20" />
+              </NButton>
             </div>
             <div v-else class="ops">
-              <button
-                type="button"
-                class="sj-icon-btn"
+              <NButton
+                quaternary
+                circle
+                class="op"
                 :aria-label="`${c.hidden ? t('categories.show') : t('categories.hide')} ${name(c)}`"
                 :title="c.hidden ? t('categories.show') : t('categories.hide')"
                 @click="toggleHidden(c)"
               >
-                <SjIcon :name="c.hidden ? 'eyeOff' : 'eye'" />
-              </button>
-              <button
-                type="button"
-                class="sj-icon-btn"
+                <EyeOff v-if="c.hidden" :size="20" />
+                <Eye v-else :size="20" />
+              </NButton>
+              <NButton
+                quaternary
+                circle
+                class="op"
                 :aria-label="`${t('categories.edit')} ${name(c)}`"
                 :title="t('categories.edit')"
                 @click="openEdit(c)"
               >
-                <SjIcon name="pencil" />
-              </button>
-              <button
-                type="button"
-                class="sj-icon-btn expand"
+                <Pencil :size="20" />
+              </NButton>
+              <NButton
+                quaternary
+                circle
+                class="op expand"
                 :class="{ open: expanded.has(c.id) }"
                 :aria-expanded="expanded.has(c.id)"
                 :aria-label="`${expanded.has(c.id) ? t('categories.collapse') : t('categories.expand')} ${name(c)}`"
                 @click="toggle(c.id)"
               >
-                <SjIcon name="chevron" />
+                <ChevronRight :size="20" />
                 <span v-if="c.children.length" class="num badge">{{ c.children.length }}</span>
-              </button>
+              </NButton>
             </div>
           </div>
 
-          <ul v-if="expanded.has(c.id)" class="children" role="list">
-            <li v-for="(s, j) in c.children" :key="s.id" class="row child" :class="{ hidden: s.hidden || c.hidden }">
-              <span class="tile small" :style="{ '--c': s.color }" aria-hidden="true">{{ s.icon }}</span>
-              <div class="text">
-                <div class="title">
-                  <span class="name">{{ name(s) }}</span>
-                  <span v-if="!s.system" class="tag mine">{{ t('categories.custom') }}</span>
-                  <span v-if="s.hidden" class="tag off">{{ t('categories.hidden') }}</span>
+          <NCollapseTransition :show="expanded.has(c.id)">
+            <ul class="children" role="list">
+              <li v-for="(s, j) in c.children" :key="s.id" class="row child" :class="{ hidden: s.hidden || c.hidden }">
+                <span class="tile small" :style="{ '--c': s.color }" aria-hidden="true">{{ s.icon }}</span>
+                <div class="text">
+                  <div class="title">
+                    <span class="name">{{ name(s) }}</span>
+                    <NTag v-if="!s.system" size="small" :bordered="false" class="tag" :color="TAG.mine">
+                      {{ t('categories.custom') }}
+                    </NTag>
+                    <NTag v-if="s.hidden" size="small" :bordered="false" class="tag" :color="TAG.off">
+                      {{ t('categories.hidden') }}
+                    </NTag>
+                  </div>
                 </div>
-              </div>
-              <div v-if="sorting" class="ops">
-                <button
-                  type="button"
-                  class="sj-icon-btn"
-                  :disabled="j === 0"
-                  :aria-label="`${t('categories.moveUp')} ${name(s)}`"
-                  @click="move(c.children, j, -1, c.id)"
-                >
-                  <SjIcon name="arrowUp" />
-                </button>
-                <button
-                  type="button"
-                  class="sj-icon-btn"
-                  :disabled="j === c.children.length - 1"
-                  :aria-label="`${t('categories.moveDown')} ${name(s)}`"
-                  @click="move(c.children, j, 1, c.id)"
-                >
-                  <SjIcon name="arrowDown" />
-                </button>
-              </div>
-              <div v-else class="ops">
-                <button
-                  type="button"
-                  class="sj-icon-btn"
-                  :aria-label="`${s.hidden ? t('categories.show') : t('categories.hide')} ${name(s)}`"
-                  @click="toggleHidden(s)"
-                >
-                  <SjIcon :name="s.hidden ? 'eyeOff' : 'eye'" />
-                </button>
-                <button
-                  type="button"
-                  class="sj-icon-btn"
-                  :aria-label="`${t('categories.edit')} ${name(s)}`"
-                  @click="openEdit(s)"
-                >
-                  <SjIcon name="pencil" />
-                </button>
-              </div>
-            </li>
-            <li v-if="!sorting">
-              <button type="button" class="add-child" @click="openCreate(c.id)">
-                <SjIcon name="plus" :size="16" />{{ t('categories.addChild') }}
-              </button>
-            </li>
-          </ul>
+                <div v-if="sorting" class="ops">
+                  <NButton
+                    quaternary
+                    circle
+                    class="op"
+                    :disabled="j === 0"
+                    :aria-label="`${t('categories.moveUp')} ${name(s)}`"
+                    @click="move(c.children, j, -1, c.id)"
+                  >
+                    <ArrowUp :size="20" />
+                  </NButton>
+                  <NButton
+                    quaternary
+                    circle
+                    class="op"
+                    :disabled="j === c.children.length - 1"
+                    :aria-label="`${t('categories.moveDown')} ${name(s)}`"
+                    @click="move(c.children, j, 1, c.id)"
+                  >
+                    <ArrowDown :size="20" />
+                  </NButton>
+                </div>
+                <div v-else class="ops">
+                  <NButton
+                    quaternary
+                    circle
+                    class="op"
+                    :aria-label="`${s.hidden ? t('categories.show') : t('categories.hide')} ${name(s)}`"
+                    @click="toggleHidden(s)"
+                  >
+                    <EyeOff v-if="s.hidden" :size="20" />
+                    <Eye v-else :size="20" />
+                  </NButton>
+                  <NButton
+                    quaternary
+                    circle
+                    class="op"
+                    :aria-label="`${t('categories.edit')} ${name(s)}`"
+                    @click="openEdit(s)"
+                  >
+                    <Pencil :size="20" />
+                  </NButton>
+                </div>
+              </li>
+              <li v-if="!sorting">
+                <NButton text type="primary" class="add-child" @click="openCreate(c.id)">
+                  <template #icon><Plus :size="16" /></template>
+                  {{ t('categories.addChild') }}
+                </NButton>
+              </li>
+            </ul>
+          </NCollapseTransition>
         </li>
       </ul>
 
-      <button v-if="!sorting" type="button" class="add" @click="openCreate()">
-        <SjIcon name="plus" :size="18" />{{ t('categories.add') }}
-      </button>
+      <NButton v-if="!sorting" dashed block type="primary" size="large" class="add" @click="openCreate()">
+        <template #icon><Plus :size="18" /></template>
+        {{ t('categories.add') }}
+      </NButton>
     </template>
 
     <CategoryDialog
@@ -314,68 +344,42 @@ onMounted(load)
       @delete="remove"
     />
 
-    <div v-if="toast.message.value" class="sj-toast" role="status">{{ toast.message.value }}</div>
   </div>
 </template>
 
-<style scoped>
+<style lang="less" scoped>
 .page {
   max-width: 720px;
   margin: 0 auto;
   padding: var(--sj-space-4) var(--sj-space-4) 96px;
 }
 .sort-btn {
-  height: 44px;
-  padding: 0 var(--sj-space-4);
-  border: none;
-  border-radius: 14px;
-  background: var(--sj-card);
-  color: var(--sj-primary-text);
-  font-weight: var(--sj-fw-bold);
-  box-shadow: var(--sj-shadow-card);
-  cursor: pointer;
+  min-width: 72px;
 }
-.sort-btn[aria-pressed='true'] {
-  background: var(--sj-primary);
-  color: var(--sj-on-primary);
-}
-.sort-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 .tabs {
-  display: flex;
   margin-top: var(--sj-space-4);
-  padding: 4px;
-  border-radius: 14px;
-  background: var(--sj-soft);
-}
-.tabs button {
-  flex: 1;
-  height: 40px;
-  border: none;
-  border-radius: 11px;
-  background: transparent;
-  color: var(--sj-soft-text);
-  font-size: var(--sj-fs-sm);
-  cursor: pointer;
-}
-.tabs button[aria-selected='true'] {
-  background: var(--sj-card);
-  color: var(--sj-ink);
-  font-weight: var(--sj-fw-bold);
-  box-shadow: 0 1px 3px rgba(27, 26, 46, 0.1);
+  :deep(.n-tabs-tab) {
+    padding: 8px 14px;
+  }
 }
 .count {
   margin-left: 4px;
   opacity: 0.7;
 }
+.loading {
+  padding: var(--sj-space-4) 0;
+  text-align: center;
+}
+.retry {
+  margin-left: var(--sj-space-2);
+}
+.empty {
+  padding: var(--sj-space-6) 0;
+}
 .hint {
   margin: var(--sj-space-3) 0;
   font-size: var(--sj-fs-xs);
 }
-
 .list,
 .children {
   list-style: none;
@@ -396,10 +400,10 @@ onMounted(load)
   align-items: center;
   gap: var(--sj-space-3);
   min-height: 60px;
-}
-.row.hidden .tile,
-.row.hidden .text {
-  opacity: 0.45;
+  &.hidden .tile,
+  &.hidden .text {
+    opacity: 0.45;
+  }
 }
 .tile {
   width: 40px;
@@ -411,12 +415,12 @@ onMounted(load)
   border-radius: 12px;
   background: color-mix(in srgb, var(--c) 20%, var(--sj-card));
   font-size: 21px;
-}
-.tile.small {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  font-size: 17px;
+  &.small {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    font-size: 17px;
+  }
 }
 .text {
   flex: 1;
@@ -440,23 +444,7 @@ onMounted(load)
   text-overflow: ellipsis;
 }
 .tag {
-  padding: 1px 7px;
-  border-radius: 6px;
-  font-size: 11px;
   font-weight: var(--sj-fw-bold);
-  line-height: 18px;
-}
-.tag.sys {
-  background: var(--sj-bg);
-  color: var(--sj-muted);
-}
-.tag.mine {
-  background: var(--sj-accent);
-  color: var(--sj-on-accent);
-}
-.tag.off {
-  background: var(--sj-soft);
-  color: var(--sj-soft-text);
 }
 .ops {
   display: flex;
@@ -464,12 +452,12 @@ onMounted(load)
 }
 .expand {
   position: relative;
-}
-.expand :deep(svg) {
-  transition: transform 0.15s ease;
-}
-.expand.open :deep(svg) {
-  transform: rotate(90deg);
+  :deep(svg) {
+    transition: transform 0.15s ease;
+  }
+  &.open :deep(svg) {
+    transform: rotate(90deg);
+  }
 }
 .badge {
   position: absolute;
@@ -492,32 +480,13 @@ onMounted(load)
   min-height: 48px;
 }
 .add-child {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   min-height: 40px;
   padding: 0 var(--sj-space-2);
-  border: none;
-  background: transparent;
-  color: var(--sj-primary-text);
-  font-size: var(--sj-fs-sm);
-  font-weight: var(--sj-fw-medium);
-  cursor: pointer;
 }
 .add {
-  width: 100%;
-  height: 52px;
   margin-top: var(--sj-space-3);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: 2px dashed color-mix(in srgb, var(--sj-primary) 45%, transparent);
+  height: 52px;
   border-radius: 18px;
-  background: transparent;
-  color: var(--sj-primary-text);
   font-size: 15px;
-  font-weight: var(--sj-fw-bold);
-  cursor: pointer;
 }
 </style>

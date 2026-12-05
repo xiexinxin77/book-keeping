@@ -4,7 +4,7 @@ import { useFormat } from '@/composables/useFormat'
 
 /** 按天分组的流水列表（首页、账单明细共用）：日期 + 当日小计，下面是当天的账目，点一笔可以修改。 */
 defineProps({
-  /** @type {import('vue').PropType<import('@sugarjar/shared/src/types/api').DayGroup[]>} */
+  /** @type {import('vue').PropType<import('@/api/types').DayGroup[]>} */
   days: { type: Array, required: true },
   readonly: { type: Boolean, default: false },
 })
@@ -53,7 +53,7 @@ const time = (tx) => tx.occurredAt.slice(11, 16)
   </div>
 </template>
 
-<style scoped>
+<style lang="less" scoped>
 ul {
   list-style: none;
   margin: 0;
@@ -85,12 +85,12 @@ ul {
   background: transparent;
   text-align: left;
   cursor: pointer;
-}
-.tx:hover:not(:disabled) {
-  background: var(--sj-soft);
-}
-.tx:disabled {
-  cursor: default;
+  &:hover:not(:disabled) {
+    background: var(--sj-soft);
+  }
+  &:disabled {
+    cursor: default;
+  }
 }
 .tx-icon {
   width: 40px;

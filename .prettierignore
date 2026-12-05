@@ -1,6 +1,5 @@
 node_modules
 dist
-unpackage
 server
 **/manifest.json
 **/pages.json

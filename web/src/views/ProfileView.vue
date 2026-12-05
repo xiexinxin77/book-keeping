@@ -1,13 +1,15 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { SUPPORTED_LANGUAGES, THEMES } from '@sugarjar/shared'
+import { SUPPORTED_LANGUAGES } from '@/i18n'
+import { THEMES } from '@/theme'
 import { api } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { usePrefsStore } from '@/stores/prefs'
 import { useErrorText } from '@/composables/useErrorText'
 import { useToast } from '@/composables/useToast'
 import PageHeader from '@/components/PageHeader.vue'
+import { NAlert, NButton, NInput, NTab, NTabs } from 'naive-ui'
 
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -64,7 +66,7 @@ async function savePref(patch) {
     auth.user = await api.user.update(patch)
     toast.show(t('profile.saved'))
   } catch (e) {
-    toast.show(errorText(e))
+    toast.error(errorText(e))
   }
 }
 
@@ -81,22 +83,28 @@ onMounted(load)
         <label class="field">
           <span class="label">{{ t('profile.nickname') }}</span>
           <div class="name-row">
-            <input
-              v-model="nickname"
-              class="sj-input"
-              maxlength="20"
-              autocomplete="nickname"
+            <NInput
+              v-model:value="nickname"
+              size="large"
+              :maxlength="20"
+              :input-props="{ autocomplete: 'nickname' }"
               :placeholder="t('profile.nicknamePlaceholder')"
             />
-            <button type="submit" class="sj-btn-primary" :disabled="savingName || !nameChanged">
-              {{ savingName ? t('common.saving') : t('common.save') }}
-            </button>
+            <NButton
+              type="primary"
+              size="large"
+              attr-type="submit"
+              :loading="savingName"
+              :disabled="savingName || !nameChanged"
+            >
+              {{ t('common.save') }}
+            </NButton>
           </div>
         </label>
         <p class="sj-muted small">
           {{ t('profile.phone') }} <span class="num">{{ auth.user?.phone }}</span> · {{ t('profile.avatarLater') }}
         </p>
-        <p v-if="error" class="sj-error" role="alert">{{ error }}</p>
+        <NAlert v-if="error" type="error" :show-icon="false" role="alert" class="error">{{ error }}</NAlert>
       </form>
     </section>
 
@@ -106,32 +114,28 @@ onMounted(load)
 
       <div class="pref">
         <span class="pref-label">{{ t('prefs.language') }}</span>
-        <div class="sj-segmented" role="group" :aria-label="t('prefs.language')">
-          <button
-            v-for="l in SUPPORTED_LANGUAGES"
-            :key="l.value"
-            type="button"
-            :aria-pressed="prefs.language === l.value"
-            @click="savePref({ language: l.value })"
-          >
-            {{ l.label }}
-          </button>
-        </div>
+        <NTabs
+          type="segment"
+          class="seg"
+          :value="prefs.language"
+          :aria-label="t('prefs.language')"
+          @update:value="(l) => savePref({ language: l })"
+        >
+          <NTab v-for="l in SUPPORTED_LANGUAGES" :key="l.value" :name="l.value">{{ l.label }}</NTab>
+        </NTabs>
       </div>
 
       <div class="pref">
         <span class="pref-label">{{ t('prefs.colorMode') }}</span>
-        <div class="sj-segmented" role="group" :aria-label="t('prefs.colorMode')">
-          <button
-            v-for="m in modes"
-            :key="m"
-            type="button"
-            :aria-pressed="prefs.colorMode === m"
-            @click="savePref({ colorMode: m })"
-          >
-            {{ t(`prefs.${m}`) }}
-          </button>
-        </div>
+        <NTabs
+          type="segment"
+          class="seg"
+          :value="prefs.colorMode"
+          :aria-label="t('prefs.colorMode')"
+          @update:value="(m) => savePref({ colorMode: m })"
+        >
+          <NTab v-for="m in modes" :key="m" :name="m">{{ t(`prefs.${m}`) }}</NTab>
+        </NTabs>
       </div>
 
       <div class="pref">
@@ -156,11 +160,10 @@ onMounted(load)
       </div>
     </section>
 
-    <div v-if="toast.message.value" class="sj-toast" role="status">{{ toast.message.value }}</div>
   </div>
 </template>
 
-<style scoped>
+<style lang="less" scoped>
 .page {
   max-width: 720px;
   margin: 0 auto;
@@ -208,9 +211,14 @@ onMounted(load)
   display: flex;
   gap: var(--sj-space-2);
 }
-.name-row .sj-btn-primary {
-  flex: none;
-  min-height: 48px;
+.error {
+  margin-top: var(--sj-space-2);
+}
+.seg {
+  width: auto;
+  :deep(.n-tabs-tab) {
+    padding: 4px var(--sj-space-3);
+  }
 }
 .small {
   margin: var(--sj-space-2) 0 0;
@@ -257,7 +265,9 @@ h2 {
 }
 .theme[aria-pressed='true'] .swatch {
   border-color: var(--sj-ink);
-  box-shadow: 0 0 0 2px var(--sj-card), 0 0 0 4px var(--sj-focus);
+  box-shadow:
+    0 0 0 2px var(--sj-card),
+    0 0 0 4px var(--sj-focus);
 }
 .theme-name {
   line-height: 1.2;

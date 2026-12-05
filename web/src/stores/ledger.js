@@ -8,9 +8,9 @@ import { api } from '@/api/http'
  * 没切换过时是个人账本。
  */
 export const useLedgerStore = defineStore('ledger', () => {
-  /** @type {import('vue').Ref<import('@sugarjar/shared/src/types/api').LedgerView[]>} */
+  /** @type {import('vue').Ref<import('@/api/types').LedgerView[]>} */
   const ledgers = ref([])
-  /** @type {import('vue').Ref<import('@sugarjar/shared/src/types/api').LedgerView | null>} */
+  /** @type {import('vue').Ref<import('@/api/types').LedgerView | null>} */
   const current = ref(null)
 
   async function ensure() {
