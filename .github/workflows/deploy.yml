@@ -1,0 +1,113 @@
+name: Build and Deploy SugarJar
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'server/**'
+      - 'web/**'
+      - 'admin/**'
+      - 'deploy/**'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: maven
+          cache-dependency-path: server/pom.xml
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            admin/package-lock.json
+
+      - name: Test and package server
+        working-directory: server
+        run: |
+          chmod +x mvnw
+          ./mvnw -B package
+
+      - name: Test and build web
+        run: |
+          npm --prefix web ci
+          npm --prefix web test
+          npm --prefix web run build
+
+      - name: Build admin
+        run: |
+          npm --prefix admin ci
+          npm --prefix admin run build
+
+      - name: Assemble release bundle
+        run: |
+          rm -rf release
+          mkdir -p release/artifacts
+          cp -R deploy/. release/
+          rm -f release/.env release/.env.*
+          JAR_FILE="$(find server/target -maxdepth 1 -name 'sugarjar-server-*.jar' ! -name '*.original' | head -n 1)"
+          if [ -z "$JAR_FILE" ]; then
+            echo "未找到打包后的 server jar 文件"
+            exit 1
+          fi
+          cp "$JAR_FILE" release/artifacts/sugarjar-server.jar
+          cp -R web/dist release/artifacts/web-dist
+          cp -R admin/dist release/artifacts/admin-dist
+
+      - name: Deploy to remote server via SSH
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$SERVER_HOST" ] || [ -z "$SERVER_USER" ] || [ -z "$SSH_PRIVATE_KEY" ]; then
+            echo "缺少必要的 GitHub Secrets：SERVER_HOST / SERVER_USER / SSH_PRIVATE_KEY"
+            exit 1
+          fi
+
+          PORT="${SERVER_PORT:-22}"
+          TARGET_DIR="${DEPLOY_PATH:-/opt/sugarjar}"
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          trap 'rm -f ~/.ssh/deploy_key' EXIT
+
+          SSH_OPTS="-i ~/.ssh/deploy_key -p ${PORT} -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30"
+
+          ssh $SSH_OPTS "${SERVER_USER}@${SERVER_HOST}" "mkdir -p '${TARGET_DIR}'"
+
+          rsync -az --delete \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            -e "ssh ${SSH_OPTS}" \
+            release/ "${SERVER_USER}@${SERVER_HOST}:${TARGET_DIR}/"
+
+          ssh $SSH_OPTS "${SERVER_USER}@${SERVER_HOST}" "cd '${TARGET_DIR}' && chmod +x upgrade.sh && ./upgrade.sh"

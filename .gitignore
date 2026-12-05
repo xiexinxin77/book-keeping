@@ -4,6 +4,7 @@ dist/
 .vite/
 *.tsbuildinfo
 server/target/
+deploy/artifacts/
 
 # IDE / 系统
 .idea/
