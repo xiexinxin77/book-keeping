@@ -1,0 +1,194 @@
+/* 动效：全局过渡类名、关键帧和几个交互小工具。
+   时长、缓动都取 tokens.less 的 --sj-dur-* / --sj-ease-*（每个皮肤可以不同，减少动态效果时自动归零）。
+   原则：只动 transform 和 opacity（不触发重排），进场用 ease-out、离场用 ease-in 且更短，
+   按下要快、松开带一点回弹。说明见 docs/设计变量.md「动效」。 */
+
+// ---------------- 关键帧 ----------------
+
+@keyframes sj-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--sj-rise));
+  }
+}
+@keyframes sj-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sj-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+// 用独立的 scale 属性而不是 transform：和元素上已有的 transform（悬停抬起等）叠加，不会互相打断
+@keyframes sj-pop {
+  0% {
+    scale: 1;
+  }
+  40% {
+    scale: 0.86;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+// ---------------- 页面切换（App.vue 的 <Transition name="sj-page">） ----------------
+
+.sj-page-enter-active {
+  transition:
+    opacity var(--sj-dur-slow) var(--sj-ease-out),
+    transform var(--sj-dur-slow) var(--sj-ease-out);
+}
+.sj-page-leave-active {
+  transition:
+    opacity var(--sj-dur-fast) var(--sj-ease-in),
+    transform var(--sj-dur-fast) var(--sj-ease-in);
+}
+.sj-page-enter-from {
+  opacity: 0;
+  transform: translateY(var(--sj-rise));
+}
+.sj-page-leave-to {
+  opacity: 0;
+  transform: translateY(calc(var(--sj-rise) * -0.5));
+}
+
+// ---------------- 淡入淡出（骨架屏 ↔ 内容、空状态） ----------------
+
+.sj-fade-enter-active {
+  transition: opacity var(--sj-dur-base) var(--sj-ease-out);
+}
+.sj-fade-leave-active {
+  transition: opacity var(--sj-dur-fast) var(--sj-ease-in);
+}
+.sj-fade-enter-from,
+.sj-fade-leave-to {
+  opacity: 0;
+}
+
+// 只淡入、离开时立即消失：骨架屏 → 内容（内容自己有进场动画，骨架屏不必再占着位置淡出）
+.sj-fade-in-enter-active {
+  transition: opacity var(--sj-dur-base) var(--sj-ease-out);
+}
+.sj-fade-in-enter-from {
+  opacity: 0;
+}
+
+// ---------------- 左右滑动（月份标题：往后翻从右边进，往前翻从左边进） ----------------
+
+.sj-slide-next-enter-active,
+.sj-slide-prev-enter-active {
+  transition:
+    opacity var(--sj-dur-base) var(--sj-ease-out),
+    transform var(--sj-dur-base) var(--sj-ease-out);
+}
+.sj-slide-next-leave-active,
+.sj-slide-prev-leave-active {
+  transition:
+    opacity var(--sj-dur-fast) var(--sj-ease-in),
+    transform var(--sj-dur-fast) var(--sj-ease-in);
+}
+.sj-slide-next-enter-from,
+.sj-slide-prev-leave-to {
+  opacity: 0;
+  transform: translateX(14px);
+}
+.sj-slide-next-leave-to,
+.sj-slide-prev-enter-from {
+  opacity: 0;
+  transform: translateX(-14px);
+}
+
+// ---------------- 列表（<TransitionGroup name="sj-list">） ----------------
+// 列表项上写 :style="{ '--i': 序号 }" 就会依次出现（序号请封顶，免得后面的等太久）。
+// 离场时脱离文档流，其余项通过 move 平滑补位；父元素需要 position: relative。
+
+.sj-list-enter-active {
+  transition:
+    opacity var(--sj-dur-base) var(--sj-ease-out),
+    transform var(--sj-dur-base) var(--sj-ease-out);
+  transition-delay: calc(var(--i, 0) * var(--sj-stagger));
+}
+.sj-list-leave-active {
+  position: absolute;
+  left: 0;
+  right: 0;
+  transition:
+    opacity var(--sj-dur-fast) var(--sj-ease-in),
+    transform var(--sj-dur-fast) var(--sj-ease-in);
+}
+.sj-list-enter-from {
+  opacity: 0;
+  transform: translateY(var(--sj-rise));
+}
+.sj-list-leave-to {
+  opacity: 0;
+  transform: scale(0.96);
+}
+.sj-list-move {
+  transition: transform var(--sj-dur-base) var(--sj-ease-out);
+}
+
+// ---------------- 卡片依次进场（页面挂载时放在网格容器上：class="sj-stagger"） ----------------
+// 用 animation 而不是 transition：只在挂载时播一次，backwards 只影响等待期间，播完不留样式。
+
+.sj-stagger > * {
+  animation: sj-rise-in var(--sj-dur-slow) var(--sj-ease-out) backwards;
+  .stagger-delays(8);
+}
+.stagger-delays(@n, @i: 1) when (@i =< @n) {
+  &:nth-child(@{i}) {
+    animation-delay: calc(@i * 2 * var(--sj-stagger));
+  }
+  .stagger-delays(@n, @i + 1);
+}
+
+// ---------------- 交互小工具 ----------------
+
+// 可点的卡片 / 格子：悬停微微抬起，按下缩一下，松开带回弹
+.sj-pressable {
+  transition:
+    transform var(--sj-dur-base) var(--sj-ease-spring),
+    background-color var(--sj-dur-fast) var(--sj-ease-standard),
+    border-color var(--sj-dur-fast) var(--sj-ease-standard);
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      transform: translateY(-2px);
+    }
+  }
+  &:active:not(:disabled) {
+    transform: scale(0.95);
+    transition-duration: var(--sj-dur-instant);
+  }
+}
+// 列表行：不抬起，只按下时轻轻缩
+.sj-press-row {
+  transition:
+    transform var(--sj-dur-base) var(--sj-ease-spring),
+    background-color var(--sj-dur-fast) var(--sj-ease-standard);
+  &:active:not(:disabled) {
+    transform: scale(0.985);
+    transition-duration: var(--sj-dur-instant);
+  }
+}
+// 刚被选中时「啵」一下（选中态上加：&[aria-pressed='true'] { animation: sj-pop ... }）
+.sj-pop-on-select[aria-pressed='true'] {
+  animation: sj-pop var(--sj-dur-base) var(--sj-ease-spring);
+}
+
+// ---------------- 兜底：减少动态效果 ----------------
+// 时长变量已在 tokens.less 里归零；这里再兜住 Naive UI 和第三方写死的动画。
+@media @reduced-motion {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
